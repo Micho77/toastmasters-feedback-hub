@@ -15,7 +15,6 @@
       loadingMeeting: "Loading meeting…",
       recipient: "Who are you giving feedback to?",
       chooseRecipient: "Choose a person…",
-      feedbackType: "Feedback type",
       speech: "Speech",
       evaluation: "Evaluation",
       meetingRole: "Meeting Role",
@@ -63,7 +62,6 @@
       loadingMeeting: "Vergadering laden…",
       recipient: "Aan wie geef je feedback?",
       chooseRecipient: "Kies een persoon…",
-      feedbackType: "Soort feedback",
       speech: "Speech",
       evaluation: "Evaluatie",
       meetingRole: "Vergaderrol",
@@ -381,7 +379,7 @@
     recipients.forEach(p => {
       const opt = document.createElement("option");
       opt.value = p.id;
-      opt.textContent = p.role ? (p.name + " — " + p.role) : p.name;
+      opt.textContent = p.name;
       select.appendChild(opt);
     });
     if (current) select.value = current;
@@ -655,7 +653,7 @@
           publicKey: activePublicKey,
           recipientId: recipient.id,
           recipientName: recipient.name,
-          kind: $("kind").value,
+          kind: "speech",
           top1, tip, top2,
           language: lang,
           status: "pending",

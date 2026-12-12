@@ -246,17 +246,15 @@ function createPwaEnv(gas, meetingId, key) {
       querySelectorAll: () => [],
       reset() {
         for (const k of ["recipient", "top1", "tip", "top2"]) els[k].value = "";
-        els.kind.value = "Speech";
       }
     };
   }
   const els = {};
   for (const id of [
     "language", "meeting-label", "connection-dot", "connection-text", "queue-count",
-    "meeting-banner", "feedback-form", "recipient", "kind", "top1", "tip", "top2",
+    "meeting-banner", "feedback-form", "recipient", "top1", "tip", "top2",
     "top1-hint", "tip-hint", "top2-hint", "submit-button", "form-message", "sync-button", "queue-list"
   ]) els[id] = makeEl(id);
-  els.kind.value = "Speech";
 
   const net = { online: true, dropPostAfterSave: false };
   const winListeners = {};
@@ -622,11 +620,11 @@ await runTest("8. Members: create, edit, duplicate/invalid/formula guards, deact
   assert.equal(env.ctx.getAdminDashboard().members.length, 1);
 
   // Meeting rows copy name + email from the member and keep the Member ID.
-  let d = env.ctx.addRecipientAdmin({ meetingId: "2027-05-01", memberId: ann.id, role: "Speaker" });
-  d = env.ctx.addRecipientAdmin({ meetingId: "2027-05-01", memberId: ann.id, role: "Evaluator" });
-  assert.throws(() => env.ctx.addRecipientAdmin({ meetingId: "2027-05-01", memberId: ann.id, role: "Speaker" }), /already has the role/);
-  assert.throws(() => env.ctx.addRecipientAdmin({ meetingId: "2027-05-01", memberId: "m-00000000", role: "Speaker" }), /active member/);
-  const [speakerRow, evaluatorRow] = d.recipients;
+  const carl = env.ctx.saveMemberAdmin({ name: "Carl Example", email: "carl@example.org" }).members.find(m => m.name === "Carl Example");
+  let d = env.ctx.addSpeakersAdmin("2027-05-01", [ann.id, carl.id]);
+  assert.equal(env.ctx.addSpeakersAdmin("2027-05-01", [ann.id]).skipped, 1);
+  assert.throws(() => env.ctx.addSpeakersAdmin("2027-05-01", ["m-00000000"]), /active members/);
+  const [speakerRow, carlRow] = d.recipients;
   assert.equal(speakerRow.memberId, ann.id);
   assert.equal(speakerRow.name, "Ann Example");
   assert.equal(speakerRow.email, "ann@example.org");
@@ -645,23 +643,26 @@ await runTest("8. Members: create, edit, duplicate/invalid/formula guards, deact
   assert.equal(sent.sent, 1);
   assert.equal(env.sentEmails[0].to, "ann@example.org");
 
+  // An old meeting may still hold an Evaluator row for the same member: the copy keeps only Speaker rows.
+  env.sheets.get("Recipients").data.push(["2027-05-01", "evaluator-ann", "Ann Example", "ann@example.org", "Evaluator", true, ann.id, 3]);
   env.ctx.createMeetingAdmin({ meetingId: "2027-05-15", date: "2027-05-15", title: "Next", cloneFromMeetingId: "2027-05-01" });
   const cloned = env.ctx.rows_("Recipients").filter(r => r["Meeting ID"] === "2027-05-15");
-  assert.deepEqual(cloned.map(r => [r["Member ID"], r.Order]), [[ann.id, 1], [ann.id, 2]]);
+  assert.deepEqual(cloned.map(r => [r["Member ID"], r.Order]), [[ann.id, 1], [carl.id, 2]]);
 
   env.ctx.saveMemberAdmin({ memberId: ann.id, name: "Ann Renamed", email: "ann.new@example.org" });
+  env.ctx.saveMemberAdmin({ memberId: carl.id, name: "Carl Renamed", email: "carl.new@example.org" });
   const byKey = Object.fromEntries(env.ctx.rows_("Recipients").map(r => [r["Meeting ID"] + "/" + r["Recipient ID"], r]));
   const sentRow = byKey["2027-05-01/" + speakerRow.id];
   assert.equal(sentRow.Name, "Ann Example", "SENT row keeps the mailed name");
   assert.equal(sentRow.Email, "ann@example.org", "SENT row keeps the mailed email");
-  assert.equal(byKey["2027-05-01/" + evaluatorRow.id].Name, "Ann Renamed");
-  assert.equal(byKey["2027-05-01/" + evaluatorRow.id].Email, "ann.new@example.org");
-  for (const r of cloned) assert.equal(byKey["2027-05-15/" + r["Recipient ID"]].Email, "ann.new@example.org");
+  assert.equal(byKey["2027-05-01/" + carlRow.id].Name, "Carl Renamed");
+  assert.equal(byKey["2027-05-01/" + carlRow.id].Email, "carl.new@example.org");
+  assert.equal(byKey["2027-05-15/" + cloned[0]["Recipient ID"]].Email, "ann.new@example.org");
 
   // Deactivate: no new meeting rows, but old previews keep working.
   d = env.ctx.setMemberActiveAdmin(ann.id, false);
   assert.equal(d.members.find(m => m.id === ann.id).active, false);
-  assert.throws(() => env.ctx.addRecipientAdmin({ meetingId: "2027-05-01", memberId: ann.id, role: "Meeting Role" }), /active member/);
+  assert.throws(() => env.ctx.addSpeakersAdmin("2027-05-01", [ann.id]), /active members/);
   const prev = env.ctx.previewRecipientReportAdmin("2027-05-01", speakerRow.id);
   assert.equal(prev.count, 1);
   assert.equal(prev.recipientName, "Ann Example");
@@ -748,7 +749,7 @@ await runTest("10. Committee check: every public function refuses unlisted + bla
   const exempt = new Set(["onOpen", "setupHub", "doGet", "doPost"]);
   const guarded = env.publicFunctions.filter(f => !exempt.has(f));
   for (const f of ["getAdminDashboard", "saveMemberAdmin", "setMemberActiveAdmin", "addRecipientAdmin",
-    "removeRecipientAdmin", "setRecipientOrderAdmin", "sendReportsAdmin", "openAdminSidebar", "promptPurgeOldResponses"]) {
+    "addSpeakersAdmin", "removeRecipientAdmin", "setRecipientOrderAdmin", "sendReportsAdmin", "openAdminSidebar", "promptPurgeOldResponses"]) {
     assert.ok(guarded.includes(f), "missing from public function scan: " + f);
   }
   const snapshot = () => JSON.stringify(Array.from(env.sheets.entries()).map(([n, s]) => [n, s.data]));
@@ -837,6 +838,99 @@ await runTest("12. Admin page EN/NL dictionary parity: same keys, no empty value
   }
   assert.ok(used.size > 20, "expected the page to use the dictionary");
   for (const k of used) assert.ok(en[k], `Missing admin string "${k}"`);
+});
+
+await runTest("13. Sheet-typed members get an ID, bad rows are warned; addSpeakersAdmin adds in order, skips duplicates, refuses inactive/unknown; guests are always Speaker", () => {
+  const env = createGasEnv();
+  env.ctx.setupHub();
+  env.ctx.createMeetingAdmin({ meetingId: "2027-09-01", date: "2027-09-01", title: "Speakers" });
+  const kept = env.ctx.saveMemberAdmin({ name: "Kept Member", email: "kept@example.org" }).members[0];
+  const members = env.sheets.get("Members");
+  members.data.push(
+    ["", "Typed Tina", "tina@example.org", ""],
+    ["", "Typed Off", "off@example.org", "FALSE"],
+    ["", "No Mail", "not-an-email", ""],
+    ["", "Twin Kept", "KEPT@example.org", ""],
+    ["", "Typed Tom", "tom@example.org", ""],
+    ["", "Tom Twin", "tom@example.org", ""],
+    ["", "", "", ""]
+  );
+  const dash = env.ctx.getAdminDashboard();
+  assertGasSerializable(dash, "getAdminDashboard(sheet-typed members)");
+  const byName = Object.fromEntries(dash.members.map(m => [m.name, m]));
+  assert.match(byName["Typed Tina"].id, /^m-[0-9a-f]{8}$/);
+  assert.equal(byName["Typed Tina"].active, true);
+  assert.equal(members.data[2][3], "TRUE", "blank Active is written as TRUE");
+  assert.equal(byName["Typed Off"].active, false, "explicit FALSE stays inactive");
+  assert.equal(byName["Typed Tom"].active, true);
+  for (const n of ["No Mail", "Twin Kept", "Tom Twin"]) assert.equal(byName[n], undefined, n + " must not get an id");
+  assert.deepEqual(JSON.parse(JSON.stringify(dash.memberWarnings)), [
+    { row: 5, reason: "INVALID_EMAIL" }, { row: 6, reason: "DUPLICATE_EMAIL" }, { row: 8, reason: "DUPLICATE_EMAIL" }
+  ]);
+  assert.equal(new Set(dash.members.map(m => m.id)).size, dash.members.length);
+  const again = env.ctx.getAdminDashboard();
+  assert.equal(again.members.find(m => m.name === "Typed Tina").id, byName["Typed Tina"].id, "ids are stable on reload");
+  assert.equal(again.memberWarnings.length, 3);
+
+  // Unauthorized users are refused before anything is written.
+  const before = JSON.stringify(env.sheets.get("Recipients").data);
+  env.setAdmin("outsider@example.com");
+  assert.throws(() => env.ctx.addSpeakersAdmin("2027-09-01", [kept.id]), /Access denied/);
+  env.setAdmin("admin1@club.org");
+  assert.throws(() => env.ctx.addSpeakersAdmin("2027-09-01", [kept.id, byName["Typed Off"].id]), /active members/);
+  assert.throws(() => env.ctx.addSpeakersAdmin("2027-09-01", ["m-ffffffff"]), /active members/);
+  assert.throws(() => env.ctx.addSpeakersAdmin("2027-09-01", []), /at least one/);
+  assert.equal(JSON.stringify(env.sheets.get("Recipients").data), before, "refused calls write nothing");
+
+  const tina = byName["Typed Tina"].id, tom = byName["Typed Tom"].id;
+  const added = env.ctx.addSpeakersAdmin("2027-09-01", [tom, kept.id, tina]);
+  assertGasSerializable(added, "addSpeakersAdmin");
+  assert.equal(added.added, 3);
+  assert.equal(added.skipped, 0);
+  assert.deepEqual(added.recipients.map(r => [r.memberId, r.role, r.order]), [[tom, "Speaker", 1], [kept.id, "Speaker", 2], [tina, "Speaker", 3]]);
+  const again2 = env.ctx.addSpeakersAdmin("2027-09-01", [tina, tina, kept.id]);
+  assert.equal(again2.added, 0);
+  assert.equal(again2.skipped, 3);
+  assert.equal(again2.recipients.length, 3);
+
+  // A removed speaker can be added again; the new row continues the order.
+  env.ctx.removeRecipientAdmin("2027-09-01", added.recipients[0].id);
+  const readded = env.ctx.addSpeakersAdmin("2027-09-01", [tom]);
+  assert.equal(readded.added, 1);
+  const tomRows = readded.recipients.filter(r => r.memberId === tom);
+  assert.deepEqual(tomRows.map(r => [r.active, r.order]), [[false, 1], [true, 4]]);
+  assert.notEqual(tomRows[0].id, tomRows[1].id);
+
+  // Guest speaker: role input is ignored, always Speaker, no Member ID.
+  const guest = env.ctx.addRecipientAdmin({ meetingId: "2027-09-01", name: "Gina Guest", email: "gina@example.org", role: "Evaluator" });
+  const g = guest.recipients.find(r => r.name === "Gina Guest");
+  assert.deepEqual([g.role, g.memberId, g.order, g.id], ["Speaker", "", 5, "speaker-gina-guest"]);
+  assert.throws(() => env.ctx.addRecipientAdmin({ meetingId: "2027-09-01", name: "No Mail", email: "nope" }), /email/);
+});
+
+await runTest("14. PWA has no feedback-type control and submits kind speech; speaker list shows names only", async () => {
+  const html = fs.readFileSync(path.join(ROOT, "pwa/index.html"), "utf8");
+  const appCode = fs.readFileSync(path.join(ROOT, "pwa/app.js"), "utf8");
+  assert.equal(/id="kind"/.test(html), false, "index.html must not have a feedback type control");
+  assert.equal(appCode.includes('$("kind")'), false, "app.js must not read a feedback type control");
+
+  const gas = createGasEnv();
+  gas.ctx.setupHub();
+  const dash = gas.ctx.createMeetingAdmin({ meetingId: "2027-10-01", date: "2027-10-01", title: "Kinds" });
+  const key = dash.selectedMeeting.publicKey;
+  gas.ctx.addRecipientAdmin({ meetingId: "2027-10-01", name: "Dana", email: "dana@example.org" });
+  const pwa = createPwaEnv(gas, "2027-10-01", key);
+  await pwa.ctx.__TM_APP__.start();
+  assert.deepEqual(pwa.els.recipient.children.slice(1).map(o => o.textContent), ["Dana"]);
+  pwa.els.recipient.value = "speaker-dana";
+  pwa.els.top1.value = "Good";
+  pwa.els.tip.value = "Slower";
+  pwa.els.top2.value = "Clear";
+  await pwa.els["feedback-form"].dispatch("submit", { preventDefault() {} });
+  assert.equal(Array.from(pwa.idbStores.submissions.values())[0].kind, "speech");
+  const rows = gas.sheets.get("Responses").data;
+  assert.equal(rows.length, 2);
+  assert.equal(rows[1][4], "Speech");
 });
 
 console.log(`\nAll ${passed} test groups PASSED.`);

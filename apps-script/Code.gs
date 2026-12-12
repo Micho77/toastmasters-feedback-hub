@@ -7,7 +7,7 @@
  * second deployment that runs as the signed-in user (Editor access + optional allowlist).
  */
 
-const APP_VERSION = "1.2.0";
+const APP_VERSION = "1.3.0";
 const MAX_TEXT_LEN = 1500;
 const MAX_BATCH_SIZE = 25;
 const MAX_CHECK_IDS = 50;
@@ -392,6 +392,49 @@ function doPost(e) {
 function getAdminDashboard(requestedMeetingId) {
   const adminEmail = assertCommitteeAuthorized_();
   ensureTabsExist_();
+
+  // Members typed straight into the Sheet get an ID (and a blank Active becomes TRUE) when this page loads.
+  // The lock is only taken when a row lacks an ID; callers release their own lock before calling this.
+  const memberWarnings = [];
+  if (rows_(MEMBERS_TAB).some(r => !normalizeId_(r["Member ID"]))) {
+    const lock = LockService.getScriptLock();
+    lock.waitLock(LOCK_TIMEOUT_MS);
+    try {
+      const mSheet = ensureSheet_(SpreadsheetApp.getActive(), MEMBERS_TAB, HEADERS[MEMBERS_TAB]);
+      const values = mSheet.getDataRange().getValues();
+      const headers = values[0].map(String);
+      const col = h => headers.indexOf(h);
+      const existingIds = new Set(values.slice(1).map(row => normalizeId_(row[col("Member ID")])));
+      // Owner decision: duplicate active emails keep the member already in the list (or the first typed row).
+      const activeEmails = new Set(values.slice(1)
+        .filter(row => normalizeId_(row[col("Member ID")]) && truthy_(row[col("Active")]))
+        .map(row => String(row[col("Email")] || "").trim().toLowerCase()));
+      for (let i = 1; i < values.length; i++) {
+        if (normalizeId_(values[i][col("Member ID")])) continue;
+        const name = String(values[i][col("Name")] || "").trim();
+        const email = String(values[i][col("Email")] || "").trim();
+        if (!name && !email) continue;
+        const activeBlank = String(values[i][col("Active")] == null ? "" : values[i][col("Active")]).trim() === "";
+        const active = activeBlank || truthy_(values[i][col("Active")]);
+        const reason = !name ? "NO_NAME"
+          : !isValidEmail_(email) ? "INVALID_EMAIL"
+          : (active && activeEmails.has(email.toLowerCase())) ? "DUPLICATE_EMAIL" : "";
+        if (reason) {
+          memberWarnings.push({ row: i + 1, reason });
+          continue;
+        }
+        let newId;
+        do { newId = "m-" + generatePublicKey_().slice(0, 8); } while (existingIds.has(newId));
+        existingIds.add(newId);
+        mSheet.getRange(i + 1, col("Member ID") + 1).setNumberFormat("@").setValue(newId);
+        if (activeBlank) mSheet.getRange(i + 1, col("Active") + 1).setNumberFormat("@").setValue("TRUE");
+        if (active) activeEmails.add(email.toLowerCase());
+      }
+    } finally {
+      lock.releaseLock();
+    }
+  }
+
   const settings = getAllSettings_();
   const meetings = getAllMeetings_();
   let activeId = normalizeId_(requestedMeetingId || settings["Active meeting ID"] || "");
@@ -465,6 +508,7 @@ function getAdminDashboard(requestedMeetingId) {
       email: String(r.Email || "").trim(),
       active: truthy_(r.Active)
     })).filter(m => m.id),
+    memberWarnings,
     totalResponses
   };
 }
@@ -572,7 +616,8 @@ function createMeetingAdmin(input) {
 
     if (cloneFromId) {
       const sourceRecipients = rows_(TAB.RECIPIENTS).filter(
-        r => normalizeId_(r["Meeting ID"]) === cloneFromId && truthy_(r.Active)
+        r => normalizeId_(r["Meeting ID"]) === cloneFromId && truthy_(r.Active) &&
+          ["", "speaker"].includes(String(r.Role || "").trim().toLowerCase())
       );
       if (sourceRecipients.length) {
         const rSheet = ensureSheet_(SpreadsheetApp.getActive(), TAB.RECIPIENTS, HEADERS[TAB.RECIPIENTS]);
@@ -630,63 +675,62 @@ function setMeetingStatusAdmin(meetingId, status) {
   return getAdminDashboard(targetId);
 }
 
+// Guest speaker typed by name + email (not in Members). Owner decision: speakers are the only recipients.
 function addRecipientAdmin(input) {
   assertCommitteeAuthorized_();
   ensureTabsExist_();
   const meetingId = normalizeId_((input && input.meetingId) || "");
-  const memberId = normalizeId_((input && input.memberId) || "");
-  let name = String((input && input.name) || "").trim();
-  let email = String((input && input.email) || "").trim();
-  const role = String((input && input.role) || "Speaker").trim();
+  const name = String((input && input.name) || "").trim();
+  const email = String((input && input.email) || "").trim();
   if (!meetingId || !findMeeting_(meetingId)) throw new Error("Select a valid meeting first.");
-  if (!memberId) {
-    if (!name) throw new Error("Recipient name is required.");
-    if (!isValidEmail_(email)) throw new Error("Valid recipient email address is required.");
-  }
+  if (!name) throw new Error("Recipient name is required.");
+  if (!isValidEmail_(email)) throw new Error("Valid recipient email address is required.");
 
   const lock = LockService.getScriptLock();
   lock.waitLock(LOCK_TIMEOUT_MS);
   try {
     const rSheet = ensureSheet_(SpreadsheetApp.getActive(), TAB.RECIPIENTS, HEADERS[TAB.RECIPIENTS]);
     const meetingRows = rows_(TAB.RECIPIENTS).filter(r => normalizeId_(r["Meeting ID"]) === meetingId);
-    if (memberId) {
-      const member = rows_(MEMBERS_TAB).find(m => normalizeId_(m["Member ID"]) === memberId);
-      if (!member || !truthy_(member.Active)) throw new Error("Choose an active member.");
-      // Meeting rows copy name and email so old reports and logs never change when a member is edited.
-      name = String(member.Name || "").trim();
-      email = String(member.Email || "").trim();
-      const sameRole = meetingRows.some(r =>
-        truthy_(r.Active) &&
-        normalizeId_(r["Member ID"]) === memberId &&
-        String(r.Role || "").trim().toLowerCase() === role.toLowerCase()
-      );
-      if (sameRole) throw new Error(name + " already has the role " + role + " in this meeting.");
-    }
-    const existingIds = new Set(meetingRows.map(r => normalizeId_(r["Recipient ID"])));
-    const baseSlug = slugify_(role + "-" + name) || "recipient";
-    let recipientId = baseSlug;
-    let n = 2;
-    while (existingIds.has(recipientId)) {
-      recipientId = baseSlug + "-" + n++;
-    }
-    const maxOrder = meetingRows.reduce((max, r) => {
-      const order = recipientOrder_(r);
-      return Number.isFinite(order) ? Math.max(max, order) : max;
-    }, 0);
-    appendRecipientRows_(rSheet, [{
-      "Meeting ID": meetingId,
-      "Recipient ID": recipientId,
-      "Name": name,
-      "Email": email,
-      "Role": role,
-      "Active": true,
-      "Member ID": memberId,
-      "Order": maxOrder + 1
-    }]);
+    appendRecipientRows_(rSheet, speakerRows_(meetingId, meetingRows, [{ name, email, memberId: "" }]));
   } finally {
     lock.releaseLock();
   }
   return getAdminDashboard(meetingId);
+}
+
+function addSpeakersAdmin(meetingId, memberIds) {
+  assertCommitteeAuthorized_();
+  ensureTabsExist_();
+  const targetMeeting = normalizeId_(meetingId);
+  if (!targetMeeting || !findMeeting_(targetMeeting)) throw new Error("Select a valid meeting first.");
+  const ids = Array.isArray(memberIds) ? memberIds.map(normalizeId_).filter(Boolean) : [];
+  if (!ids.length) throw new Error("Tick at least one member.");
+
+  let added = 0;
+  const lock = LockService.getScriptLock();
+  lock.waitLock(LOCK_TIMEOUT_MS);
+  try {
+    const membersById = {};
+    rows_(MEMBERS_TAB).forEach(m => { membersById[normalizeId_(m["Member ID"])] = m; });
+    const unknown = ids.find(id => !membersById[id] || !truthy_(membersById[id].Active));
+    if (unknown) throw new Error("Choose active members only (" + unknown + " is not active).");
+
+    const rSheet = ensureSheet_(SpreadsheetApp.getActive(), TAB.RECIPIENTS, HEADERS[TAB.RECIPIENTS]);
+    const meetingRows = rows_(TAB.RECIPIENTS).filter(r => normalizeId_(r["Meeting ID"]) === targetMeeting);
+    const present = new Set(meetingRows.filter(r => truthy_(r.Active)).map(r => normalizeId_(r["Member ID"])));
+    // Meeting rows copy name and email so old reports and logs never change when a member is edited.
+    const people = [];
+    ids.forEach(id => {
+      if (present.has(id)) return;
+      present.add(id);
+      people.push({ name: String(membersById[id].Name || "").trim(), email: String(membersById[id].Email || "").trim(), memberId: id });
+    });
+    appendRecipientRows_(rSheet, speakerRows_(targetMeeting, meetingRows, people));
+    added = people.length;
+  } finally {
+    lock.releaseLock();
+  }
+  return Object.assign(getAdminDashboard(targetMeeting), { added, skipped: ids.length - added });
 }
 
 function removeRecipientAdmin(meetingId, recipientId) {
@@ -873,6 +917,7 @@ function sendReportsAdmin(options) {
     throw new Error("Invalid Test Email Override address in Settings.");
   }
 
+  let result;
   const lock = LockService.getScriptLock();
   lock.waitLock(LOCK_TIMEOUT_MS);
   try {
@@ -998,18 +1043,12 @@ function sendReportsAdmin(options) {
       }
     });
 
-    return {
-      ok: true,
-      sent,
-      skipped,
-      failed,
-      dryRun: dryRunCount,
-      testSent: testSentCount,
-      dashboard: getAdminDashboard(meeting.id)
-    };
+    result = { ok: true, sent, skipped, failed, dryRun: dryRunCount, testSent: testSentCount };
   } finally {
     lock.releaseLock();
   }
+  result.dashboard = getAdminDashboard(meeting.id);
+  return result;
 }
 
 function purgeOldResponses(retentionDays) {
@@ -1252,6 +1291,32 @@ function appendRecipientRows_(sh, rowObjs) {
   sh.getRange(startRow, 1, rowObjs.length, headers.length)
     .setValues(rowObjs.map(obj => headers.map(h => obj[h] !== undefined ? obj[h] : "")));
   return startRow;
+}
+
+function speakerRows_(meetingId, meetingRows, people) {
+  // Unique slug Recipient IDs per meeting; Order continues after the current highest, in the given order.
+  const existingIds = new Set(meetingRows.map(r => normalizeId_(r["Recipient ID"])));
+  let order = meetingRows.reduce((max, r) => {
+    const o = recipientOrder_(r);
+    return Number.isFinite(o) ? Math.max(max, o) : max;
+  }, 0);
+  return people.map(p => {
+    const baseSlug = slugify_("Speaker-" + p.name) || "recipient";
+    let recipientId = baseSlug;
+    let n = 2;
+    while (existingIds.has(recipientId)) recipientId = baseSlug + "-" + n++;
+    existingIds.add(recipientId);
+    return {
+      "Meeting ID": meetingId,
+      "Recipient ID": recipientId,
+      "Name": p.name,
+      "Email": p.email,
+      "Role": "Speaker",
+      "Active": true,
+      "Member ID": p.memberId,
+      "Order": ++order
+    };
+  });
 }
 
 function recipientOrder_(row) {

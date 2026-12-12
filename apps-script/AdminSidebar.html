@@ -157,20 +157,18 @@
     <div id="recipients-list" class="muted"></div>
 
     <details style="margin-top:6px" id="add-person-details">
-      <summary data-t="addPerson"></summary>
+      <summary data-t="addSpeakers"></summary>
       <div class="stack">
         <label for="ap-search" data-t="searchMembers"></label>
         <input id="ap-search" type="search" autocomplete="off" data-t-placeholder="searchPlaceholder">
-        <label for="ap-member" data-t="memberLabel"></label>
-        <select id="ap-member"></select>
-        <label for="ap-role" data-t="roleLabel"></label>
-        <select id="ap-role">
-          <option value="Speaker" data-t="roleSpeaker"></option>
-          <option value="Evaluator" data-t="roleEvaluator"></option>
-          <option value="Meeting Role" data-t="roleMeetingRole"></option>
-        </select>
-        <button type="button" class="btn-primary" id="btn-add-person" data-t="addPersonButton"></button>
-        <p class="muted" style="margin:0" data-t="addPersonHint"></p>
+        <div id="ap-list"></div>
+        <button type="button" class="btn-primary" id="btn-add-speakers" disabled></button>
+        <h3 data-t="guestHeading"></h3>
+        <label for="gs-name" data-t="nameLabel"></label>
+        <input id="gs-name" autocomplete="off">
+        <label for="gs-email" data-t="emailLabel"></label>
+        <input id="gs-email" type="email" autocomplete="off">
+        <button type="button" class="btn-secondary" id="btn-add-guest" data-t="addGuest"></button>
       </div>
     </details>
   </div>
@@ -181,6 +179,7 @@
       <div class="stack">
         <label for="mb-search" class="sr-only" data-t="searchMembers"></label>
         <input id="mb-search" type="search" autocomplete="off" data-t-placeholder="searchPlaceholder">
+        <div id="members-warnings" class="banner banner-warn" style="display:none"></div>
         <div id="members-list"></div>
         <h3 id="mb-form-title"></h3>
         <label for="mb-name" data-t="nameLabel"></label>
@@ -466,6 +465,7 @@
     <?!= include_("AdminStrings") ?>
     const $ = id => document.getElementById(id);
     let state = null, currentQrSvg = "", currentQrUrl = "", previewRecipientId = "", editingMemberId = "";
+    const pickedMemberIds = new Set();
 
     function localDateIso() {
       const d = new Date();
@@ -505,13 +505,6 @@
       return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({
         "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
       }[c]));
-    }
-
-    function roleText(role) {
-      if (role === "Speaker") return t("roleSpeaker");
-      if (role === "Evaluator") return t("roleEvaluator");
-      if (role === "Meeting Role") return t("roleMeetingRole");
-      return role;
     }
 
     function deliveryText(r) {
@@ -564,7 +557,7 @@
       $("admin-footer").textContent = t("signedInAs", { email: dashboard.adminEmail || "" });
 
       renderMembers();
-      renderMemberPicker();
+      renderSpeakerPicker();
 
       const sel = $("meeting-select");
       sel.innerHTML = "";
@@ -582,7 +575,7 @@
         $("recipients-list").textContent = t("createMeetingFirst");
         $("btn-send-all").disabled = true;
         $("btn-retry-failed").disabled = true;
-        $("btn-add-person").disabled = true;
+        $("btn-add-guest").disabled = true;
         return;
       }
 
@@ -602,7 +595,7 @@
       $("meeting-status-badge").className = "badge " + (isOpen ? "b-open" : "b-closed");
       $("btn-toggle-status").disabled = false;
       $("btn-toggle-status").textContent = isOpen ? t("closeCollection") : t("reopen");
-      $("btn-add-person").disabled = false;
+      $("btn-add-guest").disabled = false;
       $("meeting-stats").textContent = t("meetingStats", { responses: dashboard.totalResponses, people: activeRecipients.length });
 
       $("qr-card").style.display = "block";
@@ -675,7 +668,7 @@
         : "b-wait";
       row.innerHTML =
         `<div class="row-between">` +
-          `<div><strong>${esc(r.name)}</strong> <span class="muted">(${esc(roleText(r.role))})</span></div>` +
+          `<div><strong>${esc(r.name)}</strong></div>` +
           `<span class="badge ${statusClass}">${esc(deliveryText(r))}</span>` +
         `</div>` +
         `<div class="muted">${esc(t("itemCount", { n: r.responseCount, email: r.email || t("noEmail") }))}</div>` +
@@ -695,6 +688,10 @@
     function renderMembers() {
       const members = sortedMembers();
       $("members-summary").textContent = t("membersHeading", { n: members.filter(m => m.active).length });
+      const warnings = (state && state.memberWarnings) || [];
+      $("members-warnings").style.display = warnings.length ? "block" : "none";
+      $("members-warnings").innerHTML = warnings.map(w =>
+        `<div>${esc(t("memberWarningRow", { row: w.row, reason: t({ NO_NAME: "warnNoName", INVALID_EMAIL: "warnBadEmail", DUPLICATE_EMAIL: "warnDuplicate" }[w.reason] || w.reason) }))}</div>`).join("");
       const list = $("members-list");
       list.innerHTML = "";
       const shown = members.filter(m => memberMatches(m, $("mb-search").value));
@@ -716,25 +713,18 @@
       });
     }
 
-    function renderMemberPicker() {
-      const sel = $("ap-member");
-      const current = sel.value;
-      sel.innerHTML = "";
-      const active = sortedMembers().filter(m => m.active && memberMatches(m, $("ap-search").value));
-      if (!active.length) {
-        const opt = document.createElement("option");
-        opt.value = "";
-        opt.textContent = t("noMatches");
-        sel.appendChild(opt);
-        return;
-      }
-      active.forEach(m => {
-        const opt = document.createElement("option");
-        opt.value = m.id;
-        opt.textContent = m.name + " (" + m.email + ")";
-        sel.appendChild(opt);
-      });
-      if (active.some(m => m.id === current)) sel.value = current;
+    function renderSpeakerPicker() {
+      // Active members not yet an active speaker of this meeting; ticks survive searching.
+      const present = new Set(((state && state.recipients) || []).filter(r => r.active).map(r => r.memberId));
+      const free = (state && state.selectedMeeting) ? sortedMembers().filter(m => m.active && !present.has(m.id)) : [];
+      pickedMemberIds.forEach(id => { if (!free.some(m => m.id === id)) pickedMemberIds.delete(id); });
+      const shown = free.filter(m => memberMatches(m, $("ap-search").value));
+      $("ap-list").innerHTML = shown.length ? shown.map(m =>
+        `<label class="chk-row"><input type="checkbox" data-pick="${esc(m.id)}" ${pickedMemberIds.has(m.id) ? "checked" : ""}>` +
+        `<span><strong>${esc(m.name)}</strong> <span class="muted">${esc(m.email)}</span></span></label>`).join("")
+        : `<p class="muted">${esc(t("noMatches"))}</p>`;
+      $("btn-add-speakers").textContent = t("addSpeakersButton", { n: pickedMemberIds.size });
+      $("btn-add-speakers").disabled = pickedMemberIds.size === 0;
     }
 
     function renderMemberForm() {
@@ -798,21 +788,31 @@
       } catch (err) { showToast(err.message, "err"); }
     });
 
-    $("ap-search").addEventListener("input", renderMemberPicker);
-    $("btn-add-person").addEventListener("click", async () => {
-      if (!state || !state.selectedMeeting) return;
-      const memberId = $("ap-member").value;
-      if (!memberId) { showToast(t("chooseMember"), "warn"); return; }
-      const member = (state.members || []).find(x => x.id === memberId);
+    $("ap-search").addEventListener("input", renderSpeakerPicker);
+    $("ap-list").addEventListener("change", e => {
+      const id = e.target.dataset.pick;
+      if (id) { if (e.target.checked) pickedMemberIds.add(id); else pickedMemberIds.delete(id); renderSpeakerPicker(); }
+    });
+    $("btn-add-speakers").addEventListener("click", async () => {
+      if (!state || !state.selectedMeeting || !pickedMemberIds.size) return;
+      const ids = Array.from(pickedMemberIds); // Set keeps tick order, which becomes the speaking order.
       try {
-        render(await withBusy($("btn-add-person"), () => runServer("addRecipientAdmin", {
-          meetingId: state.selectedMeeting.id,
-          memberId,
-          role: $("ap-role").value
-        })));
+        const res = await withBusy($("btn-add-speakers"), () => runServer("addSpeakersAdmin", state.selectedMeeting.id, ids));
+        pickedMemberIds.clear();
         $("ap-search").value = "";
-        renderMemberPicker();
-        showToast(t("personAdded", { name: member ? member.name : "" }));
+        render(res);
+        showToast(t("speakersAdded", { added: res.added, skipped: res.skipped }));
+      } catch (err) { showToast(err.message, "err"); }
+    });
+    $("btn-add-guest").addEventListener("click", async () => {
+      if (!state || !state.selectedMeeting) return;
+      const name = $("gs-name").value.trim();
+      try {
+        render(await withBusy($("btn-add-guest"), () => runServer("addRecipientAdmin", {
+          meetingId: state.selectedMeeting.id, name, email: $("gs-email").value.trim()
+        })));
+        $("gs-name").value = $("gs-email").value = "";
+        showToast(t("personAdded", { name }));
       } catch (err) { showToast(err.message, "err"); }
     });
 

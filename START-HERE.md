@@ -1,11 +1,11 @@
-# START HERE — Toastmasters Feedback Hub (v1.2.0)
+# START HERE — Toastmasters Feedback Hub (v1.3.0)
 
 > **Important scope rule:** Do **not** modify any existing global or repo-level `CLAUDE.md` or `AGENTS.md` files in the user's environment. Work strictly inside this `toastmasters-feedback-hub/` directory and the user's connected Google resources created for this project.
 
 ## 1. Project Context & Non-Negotiables
-This is a zero-cost, offline-first, bilingual (**English + Dutch**), anonymous feedback PWA for a Toastmasters club (~30 meetings/year, 5–6 speakers/evaluators per meeting, up to ~40 feedback submitters per evening).
+This is a zero-cost, offline-first, bilingual (**English + Dutch**), anonymous feedback PWA for a Toastmasters club (~30 meetings/year, 5–6 speakers per meeting; speakers are the only report recipients, up to ~40 feedback submitters per evening).
 
-- **Architecture, backend (`apps-script/`), PWA (`pwa/`), and 12-group automated test suite (`tests/run-tests.mjs`) are already built and double-audited.** Do **not** rewrite or overengineer.
+- **Architecture, backend (`apps-script/`), PWA (`pwa/`), and 14-group automated test suite (`tests/run-tests.mjs`) are already built and double-audited.** Do **not** rewrite or overengineer.
 - **Zero recurring cost:** Google Sheets + Google Apps Script (`MailApp`) + static HTTPS PWA (GitHub Pages or Cloudflare Pages) + IndexedDB. No paid plans, SaaS, or external QR APIs.
 - **Privacy & anonymity:** Never collect submitter name, email, phone, or login. Public `?action=config` must never expose recipient emails. Do not claim cryptographic untraceability (hosting/Google logs may briefly process network metadata).
 - **Google safety rules:**
@@ -16,11 +16,11 @@ This is a zero-cost, offline-first, bilingual (**English + Dutch**), anonymous f
 
 ## 2. Repository Layout
 - `apps-script/Code.gs` — Apps Script backend (`doGet`/`doPost` JSON CORS with `LockService`, batch sync, UUID deduplication, Plain Text `@` formatting, >1,000-row auto-expansion, formula neutralization, committee admin RPCs, `MailApp` quota pre-check, `Dry Run` / `Test Email Override`, `SENDING` → `SENT`/`ERROR` state machine, retention purge).
-- `apps-script/AdminSidebar.html` — Committee admin page, shared by the Google Sheets sidebar and the phone page (`?view=admin` on the admin deployment); mobile-first, EN/NL switcher with one string dictionary (create/clone meetings, open/close collection, members list, add/remove/reorder people, local zero-CDN ISO/IEC 18004 QR SVG/PNG generator, response counts, HTML report preview, single/bulk/retry-failed send, settings).
+- `apps-script/AdminSidebar.html` — Committee admin page, shared by the Google Sheets sidebar and the phone page (`?view=admin` on the admin deployment); mobile-first, EN/NL switcher with one string dictionary (create/clone meetings, open/close collection, members list (rows typed straight into the Sheet's `Members` tab get a Member ID when the page opens), tick-list add of member speakers plus guest speakers, remove/reorder, local zero-CDN ISO/IEC 18004 QR SVG/PNG generator, response counts, HTML report preview, single/bulk/retry-failed send, settings).
 - `apps-script/appsscript.json` — V8 manifest of the public deployment (`USER_DEPLOYING`, `ANYONE_ANONYMOUS`, minimal OAuth scopes).
 - `deploy/admin-appsscript.json` — the same manifest for the committee admin deployment; only the `webapp` block differs (`USER_ACCESSING`, `ANYONE` = Google sign-in required). Test group 11 keeps the two in step.
 - `pwa/` — Static offline-first member PWA (`index.html`, `app.js`, `sw.js`, `styles.css`, `config.js`, `manifest.webmanifest`, `icon.svg`, `icon-192.png`, `icon-512.png`).
-- `tests/run-tests.mjs` — Zero-dependency Node.js test suite (12 test groups).
+- `tests/run-tests.mjs` — Zero-dependency Node.js test suite (14 test groups).
 - `README.md` — Bilingual (EN/NL) club & committee operating guide.
 
 ## 3. Step-by-Step Execution Plan
@@ -29,7 +29,7 @@ This is a zero-cost, offline-first, bilingual (**English + Dutch**), anonymous f
 ```bash
 npm test
 ```
-All **12 test groups** must pass before touching Google Drive/Apps Script. Do not proceed if any test fails.
+All **14 test groups** must pass before touching Google Drive/Apps Script. Do not proceed if any test fails.
 
 ### Step 2 — Check Google Account & Deploy Apps Script Backend
 1. Confirm no existing `Toastmasters Feedback Hub` spreadsheet or Apps Script project already exists in the user's personal Google Drive.
@@ -44,7 +44,7 @@ All **12 test groups** must pass before touching Google Drive/Apps Script. Do no
 4. Open the created Google Sheet (`npx @google/clasp open` or via Drive) and run **Feedback Hub → Setup / Verify Tabs** once (grants OAuth scopes and creates/formats all 6 tabs: `Settings`, `Meetings`, `Recipients`, `Responses`, `Delivery Log`, `Members`; on an existing Sheet it only adds what is missing, such as the `Members` tab and the `Member ID` / `Order` columns at the end of `Recipients`).
 5. Deploy the Web App:
    ```bash
-   npx @google/clasp deploy --description "v1.2.0"
+   npx @google/clasp deploy --description "v1.3.0"
    ```
    Verify in Apps Script UI (**Deploy → Manage deployments**) that it is set to **Execute as: Me** and **Who has access: Anyone**, and copy the `/exec` URL.
 6. Smoke-test the live endpoint:
@@ -52,7 +52,7 @@ All **12 test groups** must pass before touching Google Drive/Apps Script. Do no
    curl -L "<EXEC_URL>?action=ping"
    ```
    Expected response:
-   `{"ok":true,"service":"toastmasters-feedback-hub","version":"1.2.0"}`
+   `{"ok":true,"service":"toastmasters-feedback-hub","version":"1.3.0"}`
 
 ### Step 2b — Committee Admin Deployment (phone page)
 A second deployment of the same Apps Script project serves the admin page to signed-in committee members. It runs as the visiting user, so Google asks each person to sign in and only Sheet editors (or the `Committee Emails` allowlist) get in. The public deployment (execute as me) can also serve the admin page, but only to the owner and to editors in the same Google Workspace, because `getActiveUser` returns their email there; everyone else gets JSON `ACCESS_DENIED`. The `Committee Emails` allowlist only narrows access, it never widens it. Reports sent from the phone go out from the signed-in member's own Gmail and use that member's daily quota.
@@ -60,11 +60,11 @@ A second deployment of the same Apps Script project serves the admin page to sig
 Each release (from `apps-script/`, after `npm test` passes):
 1. Swap in the admin manifest: copy `../deploy/admin-appsscript.json` over `appsscript.json`.
 2. Push: `npx @google/clasp push --force`.
-3. Update the admin deployment: `npx @google/clasp deploy -i <adminDeploymentId> --description "admin v1.2.0"`. The very first time, run `npx @google/clasp deploy --description "admin v1.2.0"` without `-i` and keep the new deployment ID and `/exec` URL private (never in this repo).
+3. Update the admin deployment: `npx @google/clasp deploy -i <adminDeploymentId> --description "admin v1.3.0"`. The very first time, run `npx @google/clasp deploy --description "admin v1.3.0"` without `-i` and keep the new deployment ID and `/exec` URL private (never in this repo).
 4. Restore the public manifest: `git checkout -- appsscript.json`, then check `git status` is clean.
 5. Push again: `npx @google/clasp push --force`, then update the public deployment as usual: `npx @google/clasp deploy -i <publicDeploymentId>`.
 6. Checks:
-   - `curl -L "<PUBLIC_EXEC_URL>?action=ping"` still answers anonymously with version `1.2.0`.
+   - `curl -L "<PUBLIC_EXEC_URL>?action=ping"` still answers anonymously with version `1.3.0`.
    - `<PUBLIC_EXEC_URL>?view=admin` in a private browser window (not signed in as the owner) returns `{"ok":false,"code":"ACCESS_DENIED",...}`.
    - `<ADMIN_EXEC_URL>?view=admin` in a private browser window redirects to Google sign-in; signed in as a Sheet editor it shows the admin page.
    - In **Deploy → Manage deployments**, the admin deployment shows **Execute as: User accessing the web app** and **Who has access: Anyone with a Google account**; the public one still shows **Me** / **Anyone**.
