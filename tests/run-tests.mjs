@@ -14,6 +14,10 @@ const ROOT = path.resolve(__dirname, "..");
 function createGasEnv() {
   const sheets = new Map();
   let activeEmail = "admin1@club.org";
+  let ownerEmail = "admin1@club.org";
+  let editorEmails = ["admin2@club.org"];
+  let ui = null;
+  const htmlOutputs = [];
   let dailyQuota = 100;
   let forceFailEmail = "";
   const sentEmails = [];
@@ -109,7 +113,9 @@ function createGasEnv() {
 
   const ss = {
     getSheetByName: name => sheets.get(name) || null,
-    insertSheet: name => { const s = new Sheet(name); sheets.set(name, s); return s; }
+    insertSheet: name => { const s = new Sheet(name); sheets.set(name, s); return s; },
+    getOwner: () => (ownerEmail ? { getEmail: () => ownerEmail } : null),
+    getEditors: () => editorEmails.map(e => ({ getEmail: () => e }))
   };
 
   const sandbox = {
@@ -117,12 +123,13 @@ function createGasEnv() {
     SpreadsheetApp: {
       getActive: () => ss,
       flush: () => {},
-      getUi: () => { throw new Error("No UI in test"); }
+      getUi: () => { if (!ui) throw new Error("No UI in test"); return ui; }
     },
     LockService: { getScriptLock: () => ({ waitLock: () => {}, releaseLock: () => {} }) },
     Session: {
       getActiveUser: () => ({ getEmail: () => activeEmail }),
-      getEffectiveUser: () => ({ getEmail: () => activeEmail }),
+      // Execute-as-me web app: the effective user is always the owner, whoever visits.
+      getEffectiveUser: () => ({ getEmail: () => ownerEmail || "owner@club.org" }),
       getScriptTimeZone: () => "Europe/Amsterdam"
     },
     Utilities: {
@@ -138,6 +145,26 @@ function createGasEnv() {
       MimeType: { JSON: "application/json" },
       createTextOutput: text => ({ _text: text, setMimeType() { return this; }, getContent() { return this._text; } })
     },
+    HtmlService: {
+      createHtmlOutputFromFile: file => {
+        const out = { kind: "html", file, meta: {}, title: "" };
+        out.getContent = () => fs.readFileSync(path.join(ROOT, "apps-script", file + ".html"), "utf8");
+        out.addMetaTag = (n, c) => { out.meta[n] = c; return out; };
+        out.setTitle = t => { out.title = t; return out; };
+        out.setWidth = () => out;
+        return out;
+      },
+      // Mimics the <?!= include_("Name") ?> scriptlet only; pages that evaluate are recorded in htmlOutputs.
+      createTemplateFromFile: file => ({
+        evaluate: () => {
+          const out = sandbox.HtmlService.createHtmlOutputFromFile(file);
+          const raw = out.getContent();
+          out.getContent = () => raw.replace(/<\?!= include_\("(\w+)"\) \?>/g, (_m, name) => sandbox.include_(name));
+          htmlOutputs.push(out);
+          return out;
+        }
+      })
+    },
     MailApp: {
       getRemainingDailyQuota: () => dailyQuota,
       sendEmail: opts => {
@@ -149,12 +176,18 @@ function createGasEnv() {
   };
 
   const code = fs.readFileSync(path.join(ROOT, "apps-script/Code.gs"), "utf8");
+  const harnessKeys = new Set(Object.keys(sandbox));
   vm.createContext(sandbox);
   vm.runInContext(code, sandbox, { filename: "Code.gs" });
+  // google.script.run can call every top-level function whose name does not end in "_".
+  const publicFunctions = Object.keys(sandbox)
+    .filter(k => !harnessKeys.has(k) && typeof sandbox[k] === "function" && !k.endsWith("_"));
 
   return {
-    ctx: sandbox, sheets, sentEmails,
+    ctx: sandbox, sheets, sentEmails, htmlOutputs, publicFunctions,
     setAdmin: e => { activeEmail = e; },
+    setOwner: e => { ownerEmail = e; },
+    setUi: u => { ui = u; },
     setQuota: q => { dailyQuota = q; },
     setForceFail: e => { forceFailEmail = e; }
   };
@@ -169,6 +202,101 @@ function assertGasSerializable(val, pathStr = "root") {
 }
 
 const parseOut = out => JSON.parse(out.getContent());
+
+// Minimal DOM + IndexedDB harness to execute REAL pwa/app.js against REAL Code.gs
+function createPwaEnv(gas, meetingId, key) {
+  const idbStores = { submissions: new Map(), configs: new Map(), meta: new Map() };
+  const makeReq = result => {
+    const r = { result, onsuccess: null, onerror: null };
+    queueMicrotask(() => r.onsuccess && r.onsuccess({ target: r }));
+    return r;
+  };
+  const indexedDB = {
+    open() {
+      const db = {
+        objectStoreNames: { contains: () => true },
+        transaction(name) {
+          const map = idbStores[name];
+          return {
+            objectStore: () => ({
+              put: v => { map.set(v.submissionId || v.meetingId || v.key, structuredClone(v)); return makeReq(true); },
+              get: k => makeReq(map.get(k)),
+              getAll: () => makeReq(Array.from(map.values()).map(v => structuredClone(v)))
+            })
+          };
+        }
+      };
+      const req = { result: db, onupgradeneeded: null, onsuccess: null, onerror: null };
+      queueMicrotask(() => req.onsuccess && req.onsuccess({ target: req }));
+      return req;
+    }
+  };
+
+  function makeEl(id, tag = "div") {
+    const listeners = {};
+    const children = [];
+    return {
+      id, tagName: tag.toUpperCase(), value: "", textContent: "", className: "", disabled: false,
+      style: {}, dataset: {}, children,
+      classList: { toggle() {} },
+      set innerHTML(_v) { children.length = 0; },
+      appendChild(c) { children.push(c); return c; },
+      addEventListener(ev, fn) { (listeners[ev] ||= []).push(fn); },
+      async dispatch(ev, e = {}) { for (const fn of (listeners[ev] || [])) await fn(e); },
+      querySelectorAll: () => [],
+      reset() {
+        for (const k of ["recipient", "top1", "tip", "top2"]) els[k].value = "";
+        els.kind.value = "Speech";
+      }
+    };
+  }
+  const els = {};
+  for (const id of [
+    "language", "meeting-label", "connection-dot", "connection-text", "queue-count",
+    "meeting-banner", "feedback-form", "recipient", "kind", "top1", "tip", "top2",
+    "top1-hint", "tip-hint", "top2-hint", "submit-button", "form-message", "sync-button", "queue-list"
+  ]) els[id] = makeEl(id);
+  els.kind.value = "Speech";
+
+  const net = { online: true, dropPostAfterSave: false };
+  const winListeners = {};
+  const ctx = {
+    URLSearchParams, Date, Math, JSON, Map, Set, Array, Object, String, Number, Boolean, Error, Promise,
+    setTimeout, clearTimeout, console, crypto, indexedDB,
+    localStorage: { getItem: () => "en", setItem() {} },
+    navigator: { get onLine() { return net.online; }, language: "en" },
+    document: {
+      documentElement: { lang: "en" },
+      visibilityState: "visible",
+      getElementById: id => els[id],
+      querySelectorAll: () => [],
+      createElement: tag => makeEl("", tag),
+      addEventListener() {}
+    },
+    window: {
+      __TM_TEST_NO_AUTOSTART__: true,
+      TM_CONFIG: { apiUrl: "https://script.google.com/macros/s/test/exec" },
+      location: { search: `?meeting=${meetingId}&key=${key}` },
+      addEventListener(ev, fn) { (winListeners[ev] ||= []).push(fn); }
+    },
+    fetch: async (url, opts = {}) => {
+      if (!net.online) throw new Error("Offline");
+      const u = new URL(url);
+      if ((opts.method || "GET") === "GET") {
+        const parameter = Object.fromEntries(u.searchParams.entries());
+        const out = gas.ctx.doGet({ parameter });
+        return { ok: true, status: 200, json: async () => JSON.parse(out.getContent()) };
+      }
+      const out = gas.ctx.doPost({ postData: { contents: opts.body } });
+      if (net.dropPostAfterSave) throw new Error("Simulated dropped response after server write");
+      return { ok: true, status: 200, json: async () => JSON.parse(out.getContent()) };
+    }
+  };
+  ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, "pwa/app.js"), "utf8"), ctx, { filename: "app.js" });
+  return { ctx, els, idbStores, net };
+}
 
 let passed = 0;
 async function runTest(name, fn) {
@@ -429,105 +557,15 @@ await runTest("7. End-to-end PWA app.js <-> Code.gs: offline submit, dropped-POS
   const key = dash.selectedMeeting.publicKey;
   gas.ctx.addRecipientAdmin({ meetingId: "2027-04-01", name: "Claire", email: "claire@example.org", role: "Speaker" });
 
-  // Minimal DOM + IndexedDB harness to execute REAL pwa/app.js against REAL Code.gs
-  const idbStores = { submissions: new Map(), configs: new Map(), meta: new Map() };
-  const makeReq = result => {
-    const r = { result, onsuccess: null, onerror: null };
-    queueMicrotask(() => r.onsuccess && r.onsuccess({ target: r }));
-    return r;
-  };
-  const indexedDB = {
-    open() {
-      const db = {
-        objectStoreNames: { contains: () => true },
-        transaction(name) {
-          const map = idbStores[name];
-          return {
-            objectStore: () => ({
-              put: v => { map.set(v.submissionId || v.meetingId || v.key, structuredClone(v)); return makeReq(true); },
-              get: k => makeReq(map.get(k)),
-              getAll: () => makeReq(Array.from(map.values()).map(v => structuredClone(v)))
-            })
-          };
-        }
-      };
-      const req = { result: db, onupgradeneeded: null, onsuccess: null, onerror: null };
-      queueMicrotask(() => req.onsuccess && req.onsuccess({ target: req }));
-      return req;
-    }
-  };
-
-  function makeEl(id, tag = "div") {
-    const listeners = {};
-    const children = [];
-    return {
-      id, tagName: tag.toUpperCase(), value: "", textContent: "", className: "", disabled: false,
-      style: {}, dataset: {}, children,
-      classList: { toggle() {} },
-      set innerHTML(_v) { children.length = 0; },
-      appendChild(c) { children.push(c); return c; },
-      addEventListener(ev, fn) { (listeners[ev] ||= []).push(fn); },
-      async dispatch(ev, e = {}) { for (const fn of (listeners[ev] || [])) await fn(e); },
-      querySelectorAll: () => [],
-      reset() {
-        for (const k of ["recipient", "top1", "tip", "top2"]) els[k].value = "";
-        els.kind.value = "Speech";
-      }
-    };
-  }
-  const els = {};
-  for (const id of [
-    "language", "meeting-label", "connection-dot", "connection-text", "queue-count",
-    "meeting-banner", "feedback-form", "recipient", "kind", "top1", "tip", "top2",
-    "top1-hint", "tip-hint", "top2-hint", "submit-button", "form-message", "sync-button", "queue-list"
-  ]) els[id] = makeEl(id);
-  els.kind.value = "Speech";
-
-  let online = true;
-  let dropPostAfterSave = false;
-  const winListeners = {};
-  const ctx = {
-    URLSearchParams, Date, Math, JSON, Map, Set, Array, Object, String, Number, Boolean, Error, Promise,
-    setTimeout, clearTimeout, console, crypto, indexedDB,
-    localStorage: { getItem: () => "en", setItem() {} },
-    navigator: { get onLine() { return online; }, language: "en" },
-    document: {
-      documentElement: { lang: "en" },
-      visibilityState: "visible",
-      getElementById: id => els[id],
-      querySelectorAll: () => [],
-      createElement: tag => makeEl("", tag),
-      addEventListener() {}
-    },
-    window: {
-      __TM_TEST_NO_AUTOSTART__: true,
-      TM_CONFIG: { apiUrl: "https://script.google.com/macros/s/test/exec" },
-      location: { search: `?meeting=2027-04-01&key=${key}` },
-      addEventListener(ev, fn) { (winListeners[ev] ||= []).push(fn); }
-    },
-    fetch: async (url, opts = {}) => {
-      if (!online) throw new Error("Offline");
-      const u = new URL(url);
-      if ((opts.method || "GET") === "GET") {
-        const parameter = Object.fromEntries(u.searchParams.entries());
-        const out = gas.ctx.doGet({ parameter });
-        return { ok: true, status: 200, json: async () => JSON.parse(out.getContent()) };
-      }
-      const out = gas.ctx.doPost({ postData: { contents: opts.body } });
-      if (dropPostAfterSave) throw new Error("Simulated dropped response after server write");
-      return { ok: true, status: 200, json: async () => JSON.parse(out.getContent()) };
-    }
-  };
-  ctx.globalThis = ctx;
-  vm.createContext(ctx);
-  vm.runInContext(fs.readFileSync(path.join(ROOT, "pwa/app.js"), "utf8"), ctx, { filename: "app.js" });
+  const pwa = createPwaEnv(gas, "2027-04-01", key);
+  const { ctx, els, idbStores } = pwa;
 
   // 1. Online boot caches config
   await ctx.__TM_APP__.start();
   assert.equal(idbStores.configs.has("2027-04-01"), true);
 
   // 2. Go offline, submit feedback, tap Sync now -> honest offline message (NOT "Sync complete"!)
-  online = false;
+  pwa.net.online = false;
   els.recipient.value = "speaker-claire";
   els.top1.value = "Warm opening";
   els.tip.value = "Slower pace";
@@ -540,8 +578,8 @@ await runTest("7. End-to-end PWA app.js <-> Code.gs: offline submit, dropped-POS
   assert.equal(els["form-message"].dataset.msgKey, "syncOffline");
 
   // 3. Reconnect with dropped POST response -> checkBatch recovers & marks synced without duplicate!
-  online = true;
-  dropPostAfterSave = true;
+  pwa.net.online = true;
+  pwa.net.dropPostAfterSave = true;
   const syncRes = await ctx.__TM_APP__.syncPending();
   assert.equal(syncRes.synced, 1);
   assert.equal(syncRes.remaining, 0);
@@ -551,7 +589,7 @@ await runTest("7. End-to-end PWA app.js <-> Code.gs: offline submit, dropped-POS
   assert.equal(gas.sheets.get("Responses").data.length, 2);
 
   // 4. Close meeting on server, submit while online -> marked rejected, raw text preserved!
-  dropPostAfterSave = false;
+  pwa.net.dropPostAfterSave = false;
   gas.ctx.setMeetingStatusAdmin("2027-04-01", "CLOSED");
   els.recipient.value = "speaker-claire";
   els.top1.value = "KEEP_MY_TEXT";
@@ -561,6 +599,244 @@ await runTest("7. End-to-end PWA app.js <-> Code.gs: offline submit, dropped-POS
   assert.equal(els["form-message"].dataset.msgKey, "syncRejected");
   const rejected = Array.from(idbStores.submissions.values()).find(x => x.status === "rejected");
   assert.ok(rejected && rejected.top1 === "KEEP_MY_TEXT", "Rejected submission must never silently discard text");
+});
+
+await runTest("8. Members: create, edit, duplicate/invalid/formula guards, deactivate, unsent rows follow edits, sent rows never change", () => {
+  const env = createGasEnv();
+  env.ctx.setupHub();
+  const dash = env.ctx.createMeetingAdmin({ meetingId: "2027-05-01", date: "2027-05-01", title: "Members Night" });
+  const key = dash.selectedMeeting.publicKey;
+
+  const created = env.ctx.saveMemberAdmin({ name: "Ann Example", email: "ann@example.org" });
+  assertGasSerializable(created, "saveMemberAdmin");
+  assert.equal(created.members.length, 1);
+  const ann = created.members[0];
+  assert.match(ann.id, /^m-[0-9a-f]{8}$/);
+  assert.equal(ann.active, true);
+
+  assert.throws(() => env.ctx.saveMemberAdmin({ name: "No Mail", email: "not-an-email" }), /valid email/);
+  for (const bad of ["=SUM(1)", "+31 Ann", "-Ann", "@ann"]) {
+    assert.throws(() => env.ctx.saveMemberAdmin({ name: bad, email: "x@example.org" }), /cannot start/);
+  }
+  assert.throws(() => env.ctx.saveMemberAdmin({ name: "Ann Twin", email: "ANN@example.org" }), /already uses/);
+  assert.equal(env.ctx.getAdminDashboard().members.length, 1);
+
+  // Meeting rows copy name + email from the member and keep the Member ID.
+  let d = env.ctx.addRecipientAdmin({ meetingId: "2027-05-01", memberId: ann.id, role: "Speaker" });
+  d = env.ctx.addRecipientAdmin({ meetingId: "2027-05-01", memberId: ann.id, role: "Evaluator" });
+  assert.throws(() => env.ctx.addRecipientAdmin({ meetingId: "2027-05-01", memberId: ann.id, role: "Speaker" }), /already has the role/);
+  assert.throws(() => env.ctx.addRecipientAdmin({ meetingId: "2027-05-01", memberId: "m-00000000", role: "Speaker" }), /active member/);
+  const [speakerRow, evaluatorRow] = d.recipients;
+  assert.equal(speakerRow.memberId, ann.id);
+  assert.equal(speakerRow.name, "Ann Example");
+  assert.equal(speakerRow.email, "ann@example.org");
+  assert.deepEqual(d.recipients.map(r => r.order), [1, 2]);
+
+  // Mark the Speaker row SENT through the real send path (mock MailApp, reserved example.org address).
+  env.ctx.doPost({
+    postData: {
+      contents: JSON.stringify({
+        meetingId: "2027-05-01", publicKey: key,
+        items: [{ submissionId: "ann-sub-00001", recipientId: speakerRow.id, kind: "Speech", top1: "A", tip: "B", top2: "C" }]
+      })
+    }
+  });
+  const sent = env.ctx.sendReportsAdmin({ meetingId: "2027-05-01", mode: "single", recipientId: speakerRow.id });
+  assert.equal(sent.sent, 1);
+  assert.equal(env.sentEmails[0].to, "ann@example.org");
+
+  env.ctx.createMeetingAdmin({ meetingId: "2027-05-15", date: "2027-05-15", title: "Next", cloneFromMeetingId: "2027-05-01" });
+  const cloned = env.ctx.rows_("Recipients").filter(r => r["Meeting ID"] === "2027-05-15");
+  assert.deepEqual(cloned.map(r => [r["Member ID"], r.Order]), [[ann.id, 1], [ann.id, 2]]);
+
+  env.ctx.saveMemberAdmin({ memberId: ann.id, name: "Ann Renamed", email: "ann.new@example.org" });
+  const byKey = Object.fromEntries(env.ctx.rows_("Recipients").map(r => [r["Meeting ID"] + "/" + r["Recipient ID"], r]));
+  const sentRow = byKey["2027-05-01/" + speakerRow.id];
+  assert.equal(sentRow.Name, "Ann Example", "SENT row keeps the mailed name");
+  assert.equal(sentRow.Email, "ann@example.org", "SENT row keeps the mailed email");
+  assert.equal(byKey["2027-05-01/" + evaluatorRow.id].Name, "Ann Renamed");
+  assert.equal(byKey["2027-05-01/" + evaluatorRow.id].Email, "ann.new@example.org");
+  for (const r of cloned) assert.equal(byKey["2027-05-15/" + r["Recipient ID"]].Email, "ann.new@example.org");
+
+  // Deactivate: no new meeting rows, but old previews keep working.
+  d = env.ctx.setMemberActiveAdmin(ann.id, false);
+  assert.equal(d.members.find(m => m.id === ann.id).active, false);
+  assert.throws(() => env.ctx.addRecipientAdmin({ meetingId: "2027-05-01", memberId: ann.id, role: "Meeting Role" }), /active member/);
+  const prev = env.ctx.previewRecipientReportAdmin("2027-05-01", speakerRow.id);
+  assert.equal(prev.count, 1);
+  assert.equal(prev.recipientName, "Ann Example");
+
+  // Reactivation refuses an email another active member took meanwhile.
+  const bobDash = env.ctx.saveMemberAdmin({ name: "Bob Example", email: "ann.new@example.org" });
+  const bob = bobDash.members.find(m => m.name === "Bob Example");
+  assert.throws(() => env.ctx.setMemberActiveAdmin(ann.id, true), /already uses/);
+  env.ctx.setMemberActiveAdmin(bob.id, false);
+  assert.equal(env.ctx.setMemberActiveAdmin(ann.id, true).members.find(m => m.id === ann.id).active, true);
+});
+
+await runTest("9. Order: reorder drives config + PWA <select>, legacy Sheets, bad Order values, exact config keys, removed recipient leaves config", async () => {
+  const env = createGasEnv();
+  env.ctx.setupHub();
+  const dash = env.ctx.createMeetingAdmin({ meetingId: "2027-06-01", date: "2027-06-01", title: "Order Night" });
+  const key = dash.selectedMeeting.publicKey;
+  for (const n of ["Alpha", "Bravo", "Charlie"]) {
+    env.ctx.addRecipientAdmin({ meetingId: "2027-06-01", name: n, email: n.toLowerCase() + "@example.org", role: "Speaker" });
+  }
+  const ids = env.ctx.getAdminDashboard("2027-06-01").recipients.map(r => r.id);
+  const reversed = ids.slice().reverse();
+  assert.throws(() => env.ctx.setRecipientOrderAdmin("2027-06-01", ids.slice(0, 2)), /List changed/);
+  assert.throws(() => env.ctx.setRecipientOrderAdmin("2027-06-01", [ids[0], ids[0], ids[1]]), /List changed/);
+  assert.throws(() => env.ctx.setRecipientOrderAdmin("2027-06-01", [ids[0], ids[1], "ghost"]), /List changed/);
+  const reordered = env.ctx.setRecipientOrderAdmin("2027-06-01", reversed);
+  assertGasSerializable(reordered, "setRecipientOrderAdmin");
+  assert.deepEqual(reordered.recipients.map(r => r.id), reversed);
+
+  const cfg = parseOut(env.ctx.doGet({ parameter: { action: "config", meeting: "2027-06-01", key } }));
+  assert.deepEqual(cfg.recipients.map(r => r.id), reversed);
+  for (const r of cfg.recipients) assert.deepEqual(Object.keys(r).sort(), ["id", "name", "role"]);
+
+  const pwa = createPwaEnv(env, "2027-06-01", key);
+  await pwa.ctx.__TM_APP__.start();
+  assert.deepEqual(pwa.els.recipient.children.slice(1).map(o => o.value), reversed);
+
+  const afterRemove = env.ctx.removeRecipientAdmin("2027-06-01", reversed[0]);
+  assert.equal(afterRemove.recipients.find(r => r.id === reversed[0]).active, false);
+  const cfg2 = parseOut(env.ctx.doGet({ parameter: { action: "config", meeting: "2027-06-01", key } }));
+  assert.deepEqual(cfg2.recipients.map(r => r.id), reversed.slice(1));
+  assert.deepEqual(env.ctx.setRecipientOrderAdmin("2027-06-01", reversed.slice(1).reverse()).recipients
+    .filter(r => r.active).map(r => r.id), reversed.slice(1).reverse());
+
+  // Sheet from before this version: no Members tab, Recipients without Member ID / Order.
+  const legacy = createGasEnv();
+  legacy.ctx.setupHub();
+  legacy.sheets.delete("Members");
+  const legacyDash = legacy.ctx.createMeetingAdmin({ meetingId: "2027-07-01", date: "2027-07-01", title: "Legacy" });
+  legacy.sheets.get("Recipients").data = [
+    ["Meeting ID", "Recipient ID", "Name", "Email", "Role", "Active"],
+    ["2027-07-01", "speaker-x", "X", "x@example.org", "Speaker", true],
+    ["2027-07-01", "speaker-y", "Y", "y@example.org", "Speaker", true]
+  ];
+  const legacyCfg = parseOut(legacy.ctx.doGet({
+    parameter: { action: "config", meeting: "2027-07-01", key: legacyDash.selectedMeeting.publicKey }
+  }));
+  assert.equal(legacyCfg.ok, true);
+  assert.deepEqual(legacyCfg.recipients.map(r => r.id), ["speaker-x", "speaker-y"]);
+  for (const r of legacyCfg.recipients) assert.deepEqual(Object.keys(r).sort(), ["id", "name", "role"]);
+  const legacyAdmin = legacy.ctx.getAdminDashboard("2027-07-01");
+  assert.equal(legacyAdmin.members.length, 0);
+  assert.deepEqual(legacyAdmin.recipients.map(r => [r.memberId, r.order]), [["", null], ["", null]]);
+
+  // Bad Order values: numeric ascending, blanks and junk last, ties by row.
+  const rec = env.sheets.get("Recipients");
+  const row = (rid, order) => ["2027-06-02", rid, rid, rid + "@example.org", "Speaker", true, "", order];
+  const badDash = env.ctx.createMeetingAdmin({ meetingId: "2027-06-02", date: "2027-06-02", title: "Bad Order" });
+  rec.data.push(row("r-abc", "abc"), row("r-blank", ""), row("r-two", 2), row("r-one-a", 1), row("r-one-b", "1"));
+  const expected = ["r-one-a", "r-one-b", "r-two", "r-abc", "r-blank"];
+  const badCfg = parseOut(env.ctx.doGet({ parameter: { action: "config", meeting: "2027-06-02", key: badDash.selectedMeeting.publicKey } }));
+  assert.deepEqual(badCfg.recipients.map(r => r.id), expected);
+  assert.deepEqual(env.ctx.getAdminDashboard("2027-06-02").recipients.map(r => r.id), expected);
+});
+
+await runTest("10. Committee check: every public function refuses unlisted + blank accounts, owner/editor fallback, view=admin never serves HTML when refused", () => {
+  const env = createGasEnv();
+  env.ctx.setupHub();
+  env.ctx.createMeetingAdmin({ meetingId: "2027-08-01", date: "2027-08-01", title: "Guard" });
+  const alerts = [];
+  let sidebarShown = false;
+  env.setUi({ alert: m => { alerts.push(String(m)); }, showSidebar: () => { sidebarShown = true; }, ButtonSet: {}, Button: {} });
+
+  const exempt = new Set(["onOpen", "setupHub", "doGet", "doPost"]);
+  const guarded = env.publicFunctions.filter(f => !exempt.has(f));
+  for (const f of ["getAdminDashboard", "saveMemberAdmin", "setMemberActiveAdmin", "addRecipientAdmin",
+    "removeRecipientAdmin", "setRecipientOrderAdmin", "sendReportsAdmin", "openAdminSidebar", "promptPurgeOldResponses"]) {
+    assert.ok(guarded.includes(f), "missing from public function scan: " + f);
+  }
+  const snapshot = () => JSON.stringify(Array.from(env.sheets.entries()).map(([n, s]) => [n, s.data]));
+  const assertRefused = who => {
+    env.setAdmin(who);
+    for (const f of guarded) {
+      const before = snapshot();
+      const alertCount = alerts.length;
+      if (f === "openAdminSidebar" || f === "promptPurgeOldResponses") {
+        env.ctx[f]();
+        assert.match(alerts[alertCount] || "", /Access denied/, f + " must alert Access denied for " + (who || "blank"));
+      } else {
+        assert.throws(() => env.ctx[f](), /Access denied/, f + " must refuse " + (who || "blank"));
+      }
+      assert.equal(snapshot(), before, f + " wrote to the Sheet for " + (who || "blank"));
+    }
+    assert.equal(sidebarShown, false);
+  };
+
+  // Empty allowlist: owner or editors only. Blank email must not fall back to the effective (owner) user.
+  assertRefused("outsider@example.com");
+  assertRefused("");
+  env.setAdmin("admin1@club.org");
+  assert.equal(env.ctx.getAdminDashboard().adminEmail, "admin1@club.org");
+  env.setAdmin("admin2@club.org");
+  assert.equal(env.ctx.getAdminDashboard().adminEmail, "admin2@club.org");
+  env.setOwner(null);
+  assert.equal(env.ctx.getAdminDashboard().adminEmail, "admin2@club.org");
+  env.setAdmin("admin1@club.org");
+  assert.throws(() => env.ctx.getAdminDashboard(), /Access denied/);
+  env.setOwner("admin1@club.org");
+
+  // Allowlist set: an editor who is not listed is refused everywhere.
+  env.ctx.saveSettingsAdmin({ "Committee Emails": "admin1@club.org" });
+  assertRefused("admin2@club.org");
+  assertRefused("");
+
+  // Phone page: refusals are JSON (ContentService), never HtmlService.
+  for (const who of ["", "admin2@club.org", "outsider@example.com"]) {
+    env.setAdmin(who);
+    const out = env.ctx.doGet({ parameter: { view: "admin" } });
+    assert.notEqual(out.kind, "html");
+    assert.equal(parseOut(out).code, "ACCESS_DENIED");
+  }
+  assert.equal(env.htmlOutputs.length, 0);
+  env.setAdmin("");
+  assert.equal(parseOut(env.ctx.doGet({ parameter: { action: "ping" } })).ok, true, "anonymous ping still works");
+  env.setAdmin("admin1@club.org");
+  const page = env.ctx.doGet({ parameter: { view: "admin" } });
+  assert.equal(page.kind, "html");
+  assert.equal(page.file, "AdminSidebar");
+  assert.equal(page.meta.viewport, "width=device-width, initial-scale=1");
+  assert.equal(page.title, "Toastmasters Feedback Hub");
+  assert.ok(page.getContent().includes("const ADMIN_STRINGS = {") && !page.getContent().includes("include_("), "page must contain the evaluated AdminStrings include");
+});
+
+await runTest("11. Admin deployment manifest equals the public manifest apart from the webapp block", () => {
+  const pub = JSON.parse(fs.readFileSync(path.join(ROOT, "apps-script/appsscript.json"), "utf8"));
+  const admin = JSON.parse(fs.readFileSync(path.join(ROOT, "deploy/admin-appsscript.json"), "utf8"));
+  assert.deepEqual(pub.webapp, { executeAs: "USER_DEPLOYING", access: "ANYONE_ANONYMOUS" });
+  assert.deepEqual(admin.webapp, { executeAs: "USER_ACCESSING", access: "ANYONE" });
+  const { webapp: _p, ...pubRest } = pub;
+  const { webapp: _a, ...adminRest } = admin;
+  assert.deepEqual(adminRest, pubRest);
+});
+
+await runTest("12. Admin page EN/NL dictionary parity: same keys, no empty values, every used key exists", () => {
+  const sidebar = fs.readFileSync(path.join(ROOT, "apps-script/AdminSidebar.html"), "utf8");
+  const stringsSrc = fs.readFileSync(path.join(ROOT, "apps-script/AdminStrings.html"), "utf8");
+  assert.ok(sidebar.includes(`<?!= include_("AdminStrings") ?>`), "AdminSidebar.html must include AdminStrings");
+  const match = stringsSrc.match(/const ADMIN_STRINGS = \{[\s\S]*?\n    \};/);
+  assert.ok(match, "ADMIN_STRINGS dictionary not found");
+  const strings = vm.runInContext(match[0] + "\nADMIN_STRINGS;", vm.createContext({}));
+  const { en, nl } = strings;
+  assert.deepEqual(Object.keys(strings).sort(), ["en", "nl"]);
+  assert.deepEqual(Object.keys(en).sort(), Object.keys(nl).sort());
+  for (const lang of ["en", "nl"]) {
+    for (const [k, v] of Object.entries(strings[lang])) {
+      assert.ok(typeof v === "string" && v.trim(), `Empty ${lang} value for "${k}"`);
+    }
+  }
+  const used = new Set();
+  for (const src of [sidebar, stringsSrc]) {
+    for (const [, k] of src.matchAll(/data-t(?:-placeholder|-aria)?="([^"]+)"/g)) used.add(k);
+    for (const [, k] of src.matchAll(/\bt\("([A-Za-z0-9_]+)"/g)) used.add(k);
+  }
+  assert.ok(used.size > 20, "expected the page to use the dictionary");
+  for (const k of used) assert.ok(en[k], `Missing admin string "${k}"`);
 });
 
 console.log(`\nAll ${passed} test groups PASSED.`);

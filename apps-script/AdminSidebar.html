@@ -8,50 +8,65 @@
       font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       color: #172334;
       background: #f5f7fb;
-      font-size: 13px;
+      font-size: 15px;
     }
     * { box-sizing: border-box; }
-    body { margin: 0; padding: 12px; }
-    h2 { font-size: 15px; margin: 0 0 8px; color: #183153; }
-    h3 { font-size: 13px; margin: 0 0 6px; color: #183153; }
+    body { margin: 0 auto; padding: 12px; max-width: 640px; }
+    h1 { font-size: 16px; margin: 0; color: #183153; }
+    h2 { font-size: 16px; margin: 0 0 8px; color: #183153; }
+    h3 { font-size: 15px; margin: 8px 0 6px; color: #183153; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .topbar select { width: auto; }
     .card {
       background: #fff; border: 1px solid #dde4ee; border-radius: 10px;
       padding: 12px; margin-bottom: 10px;
     }
-    .row { display: flex; gap: 6px; align-items: center; }
-    .row-between { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .row { display: flex; gap: 8px; align-items: center; }
+    .row.wrap { flex-wrap: wrap; }
+    .row-between { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .stack { display: flex; flex-direction: column; gap: 6px; }
-    label { display: block; font-size: 11px; font-weight: 650; color: #475569; margin: 6px 0 2px; }
+    label { display: block; font-size: 13px; font-weight: 650; color: #475569; margin: 6px 0 2px; }
+    /* 16px inputs stop iOS from zooming in; 44px is the minimum comfortable tap target. */
     input, select {
-      width: 100%; padding: 7px 8px; border: 1px solid #cbd5e1;
-      border-radius: 7px; font: inherit; background: #fff;
+      width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid #cbd5e1;
+      border-radius: 8px; font: inherit; font-size: 16px; background: #fff;
     }
-    button { font: inherit; font-weight: 650; border: 0; border-radius: 7px; padding: 7px 10px; cursor: pointer; }
-    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button {
+      font: inherit; font-weight: 650; border: 0; border-radius: 8px;
+      min-height: 44px; padding: 8px 14px; cursor: pointer;
+    }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
     .btn-primary { background: #183153; color: #fff; }
     .btn-secondary { background: #e8eef6; color: #183153; }
-    .btn-sm { padding: 4px 8px; font-size: 11px; }
-    .badge { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+    .btn-danger { background: #fee2e2; color: #991b1b; }
+    .btn-icon { min-width: 44px; padding: 0; font-size: 18px; }
+    .btn-link {
+      background: none; color: inherit; font-weight: 400; text-align: left;
+      padding: 4px 0; flex: 1; min-width: 0;
+    }
+    .badge { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
     .b-open { background: #dcfce7; color: #166534; }
     .b-closed { background: #e2e8f0; color: #334155; }
     .b-sent { background: #dcfce7; color: #166534; }
     .b-err { background: #fee2e2; color: #991b1b; }
     .b-wait { background: #fef3c7; color: #92400e; }
     .b-test { background: #e0f2fe; color: #075985; }
-    .banner { padding: 8px 10px; border-radius: 8px; font-size: 12px; margin-bottom: 10px; }
+    .banner { padding: 10px 12px; border-radius: 8px; font-size: 14px; margin-bottom: 10px; }
     .banner-warn { background: #fff3cd; border: 1px solid #f0ad4e; color: #664d03; }
     .banner-err { background: #fee2e2; border: 1px solid #fca5a5; color: #991b1b; }
     .banner-ok { background: #dcfce7; border: 1px solid #86efac; color: #166534; }
-    .muted { color: #64748b; font-size: 11px; }
+    .muted { color: #64748b; font-size: 13px; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     .qr-box { text-align: center; padding: 8px; background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; margin-top: 8px; }
     .qr-box svg { max-width: 196px; width: 100%; height: auto; display: block; margin: 0 auto; }
     .url-box {
-      font-family: ui-monospace, monospace; font-size: 11px; word-break: break-all;
+      font-family: ui-monospace, monospace; font-size: 12px; word-break: break-all;
       background: #f8fafc; border: 1px solid #e2e8f0; padding: 6px; border-radius: 6px; margin-top: 6px;
     }
-    .rec-item { border-top: 1px solid #eef2f6; padding: 8px 0; }
+    .rec-item { border-top: 1px solid #eef2f6; padding: 10px 0; }
     .rec-item:first-child { border-top: 0; padding-top: 0; }
-    details summary { cursor: pointer; font-weight: 650; color: #183153; padding: 2px 0; }
+    .rec-item .row { margin-top: 6px; }
+    details summary { cursor: pointer; font-weight: 650; color: #183153; padding: 10px 0; }
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55);
       display: none; align-items: center; justify-content: center; padding: 10px; z-index: 20;
@@ -62,137 +77,164 @@
       overflow: auto; padding: 12px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
     }
     .preview-frame { border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px; margin: 8px 0; background: #fafcff; }
-    .chk-row { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; }
-    .chk-row input { width: auto; }
+    .chk-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 14px; min-height: 44px; }
+    .chk-row input { width: 22px; min-height: 22px; height: 22px; }
   </style>
 </head>
 <body>
-  <div id="toast" class="banner" style="display:none"></div>
+  <div class="topbar">
+    <h1 data-t="appTitle"></h1>
+    <label>
+      <span class="sr-only" data-t="languageLabel"></span>
+      <select id="language" data-t-aria="languageLabel">
+        <option value="en">EN</option>
+        <option value="nl">NL</option>
+      </select>
+    </label>
+  </div>
+
+  <div id="toast" class="banner" role="status" style="display:none"></div>
   <div id="test-mode-banner" class="banner banner-warn" style="display:none"></div>
 
   <div class="card">
     <div class="row-between">
-      <h2>Meeting</h2>
-      <button type="button" class="btn-secondary btn-sm" id="btn-refresh">Refresh</button>
+      <h2 data-t="meetingHeading"></h2>
+      <button type="button" class="btn-secondary" id="btn-refresh" data-t="refresh"></button>
     </div>
     <div class="row" style="margin-top:4px">
-      <select id="meeting-select" aria-label="Active meeting"></select>
+      <select id="meeting-select" data-t-aria="meetingSelectAria"></select>
       <span id="meeting-status-badge" class="badge b-closed">—</span>
     </div>
     <div class="row-between" style="margin-top:8px">
-      <span id="meeting-stats" class="muted">Loading…</span>
-      <button type="button" class="btn-secondary btn-sm" id="btn-toggle-status" disabled>Close</button>
+      <span id="meeting-stats" class="muted"></span>
+      <button type="button" class="btn-secondary" id="btn-toggle-status" disabled></button>
     </div>
 
-    <details style="margin-top:10px" id="new-meeting-details">
-      <summary>+ New meeting</summary>
-      <div class="stack" style="margin-top:6px">
-        <label for="nm-id">Meeting ID (e.g. 2027-01-14)</label>
+    <details style="margin-top:6px" id="new-meeting-details">
+      <summary data-t="newMeeting"></summary>
+      <div class="stack">
+        <label for="nm-id" data-t="meetingIdLabel"></label>
         <input id="nm-id" placeholder="2027-01-14">
-        <label for="nm-date">Display date</label>
+        <label for="nm-date" data-t="displayDateLabel"></label>
         <input id="nm-date" type="date">
-        <label for="nm-title">Title</label>
+        <label for="nm-title" data-t="titleLabel"></label>
         <input id="nm-title" value="Toastmasters Meeting">
         <label class="chk-row">
           <input id="nm-clone" type="checkbox" checked>
-          <span>Copy active recipients from current meeting</span>
+          <span data-t="copyPeople"></span>
         </label>
-        <button type="button" class="btn-primary" id="btn-create-meeting">Create meeting</button>
+        <button type="button" class="btn-primary" id="btn-create-meeting" data-t="createMeeting"></button>
       </div>
     </details>
   </div>
 
   <div class="card" id="qr-card" style="display:none">
-    <h3>Meeting QR Code (Local / Private)</h3>
-    <div id="qr-missing-url" class="muted" style="display:none">
-      Set <b>PWA Base URL</b> under Settings below to generate the QR code.
-    </div>
+    <h3 data-t="qrHeading"></h3>
+    <div id="qr-missing-url" class="muted" style="display:none" data-t="qrMissingUrl"></div>
     <div id="qr-ready" style="display:none">
       <div id="qr-svg-wrap" class="qr-box"></div>
       <div id="qr-url" class="url-box"></div>
-      <div class="row" style="margin-top:8px">
-        <button type="button" class="btn-secondary btn-sm" id="btn-copy-url">Copy link</button>
-        <button type="button" class="btn-secondary btn-sm" id="btn-dl-svg">SVG</button>
-        <button type="button" class="btn-secondary btn-sm" id="btn-dl-png">PNG</button>
+      <div class="row wrap" style="margin-top:8px">
+        <button type="button" class="btn-secondary" id="btn-copy-url" data-t="copyLink"></button>
+        <button type="button" class="btn-secondary" id="btn-dl-svg">SVG</button>
+        <button type="button" class="btn-secondary" id="btn-dl-png">PNG</button>
       </div>
-      <p class="muted" style="margin:6px 0 0">
-        Generated locally in your browser — the meeting key is never sent to a third-party QR site.
-      </p>
+      <p class="muted" style="margin:6px 0 0" data-t="qrLocalNote"></p>
     </div>
   </div>
 
   <div class="card">
     <div class="row-between">
-      <h2>Recipients &amp; Reports</h2>
-      <span id="quota-badge" class="muted">Quota: —</span>
+      <h2 data-t="peopleHeading"></h2>
+      <span id="quota-badge" class="muted"></span>
     </div>
 
-    <div class="row" style="margin:6px 0 10px">
-      <button type="button" class="btn-primary btn-sm" id="btn-send-all" disabled>Send all unsent</button>
-      <button type="button" class="btn-secondary btn-sm" id="btn-retry-failed" disabled>Retry failed</button>
+    <div class="row wrap" style="margin:6px 0 10px">
+      <button type="button" class="btn-primary" id="btn-send-all" data-t="sendAllUnsent" disabled></button>
+      <button type="button" class="btn-secondary" id="btn-retry-failed" data-t="retryFailed" disabled></button>
     </div>
 
-    <div id="recipients-list" class="muted">No meeting selected.</div>
+    <div id="recipients-list" class="muted"></div>
 
-    <details style="margin-top:10px" id="add-rec-details">
-      <summary>+ Add recipient</summary>
-      <div class="stack" style="margin-top:6px">
-        <label for="ar-name">Name</label>
-        <input id="ar-name" placeholder="Jane Doe">
-        <label for="ar-email">Email</label>
-        <input id="ar-email" type="email" placeholder="jane@example.com">
-        <label for="ar-role">Role</label>
-        <select id="ar-role">
-          <option value="Speaker">Speaker</option>
-          <option value="Evaluator">Evaluator</option>
-          <option value="Meeting Role">Meeting Role</option>
+    <details style="margin-top:6px" id="add-person-details">
+      <summary data-t="addPerson"></summary>
+      <div class="stack">
+        <label for="ap-search" data-t="searchMembers"></label>
+        <input id="ap-search" type="search" autocomplete="off" data-t-placeholder="searchPlaceholder">
+        <label for="ap-member" data-t="memberLabel"></label>
+        <select id="ap-member"></select>
+        <label for="ap-role" data-t="roleLabel"></label>
+        <select id="ap-role">
+          <option value="Speaker" data-t="roleSpeaker"></option>
+          <option value="Evaluator" data-t="roleEvaluator"></option>
+          <option value="Meeting Role" data-t="roleMeetingRole"></option>
         </select>
-        <button type="button" class="btn-primary" id="btn-add-rec">Add recipient</button>
+        <button type="button" class="btn-primary" id="btn-add-person" data-t="addPersonButton"></button>
+        <p class="muted" style="margin:0" data-t="addPersonHint"></p>
       </div>
     </details>
-    <p class="muted" style="margin:8px 0 0">Edit or deactivate recipients anytime in the <b>Recipients</b> tab.</p>
+  </div>
+
+  <div class="card">
+    <details id="members-details">
+      <summary id="members-summary"></summary>
+      <div class="stack">
+        <label for="mb-search" class="sr-only" data-t="searchMembers"></label>
+        <input id="mb-search" type="search" autocomplete="off" data-t-placeholder="searchPlaceholder">
+        <div id="members-list"></div>
+        <h3 id="mb-form-title"></h3>
+        <label for="mb-name" data-t="nameLabel"></label>
+        <input id="mb-name" autocomplete="off">
+        <label for="mb-email" data-t="emailLabel"></label>
+        <input id="mb-email" type="email" autocomplete="off">
+        <div class="row wrap">
+          <button type="button" class="btn-primary" id="btn-save-member" data-t="saveMember"></button>
+          <button type="button" class="btn-secondary" id="btn-cancel-member" data-t="cancelEdit" style="display:none"></button>
+        </div>
+      </div>
+    </details>
   </div>
 
   <div class="card">
     <details id="settings-details">
-      <summary>Settings &amp; Safety Controls</summary>
-      <div class="stack" style="margin-top:6px">
-        <label for="set-pwa-url">PWA Base URL (https://…)</label>
+      <summary data-t="settingsHeading"></summary>
+      <div class="stack">
+        <label for="set-pwa-url" data-t="pwaUrlLabel"></label>
         <input id="set-pwa-url" placeholder="https://your-club.github.io/toastmasters-feedback-hub/">
-        <label for="set-lang">Email Report Language</label>
+        <label for="set-lang" data-t="emailLanguageLabel"></label>
         <select id="set-lang">
-          <option value="bilingual">Bilingual (EN + NL)</option>
-          <option value="en">English only</option>
-          <option value="nl">Dutch only (Nederlands)</option>
+          <option value="bilingual" data-t="langBilingual"></option>
+          <option value="en" data-t="langEn"></option>
+          <option value="nl" data-t="langNl"></option>
         </select>
-        <label for="set-committee">Committee Emails Allowlist (optional, comma-separated)</label>
-        <input id="set-committee" placeholder="Leave blank to allow all Sheet editors">
-        <label for="set-test-email">Test Email Override (redirects ALL sends here)</label>
-        <input id="set-test-email" type="email" placeholder="Leave blank for real recipients">
+        <label for="set-committee" data-t="committeeLabel"></label>
+        <input id="set-committee" data-t-placeholder="committeePlaceholder">
+        <label for="set-test-email" data-t="testEmailLabel"></label>
+        <input id="set-test-email" type="email" data-t-placeholder="testEmailPlaceholder">
         <label class="chk-row">
           <input id="set-dry-run" type="checkbox">
-          <span>Dry Run mode (log only, send zero emails)</span>
+          <span data-t="dryRunLabel"></span>
         </label>
-        <label for="set-retention">Retention Days (for manual purge)</label>
+        <label for="set-retention" data-t="retentionLabel"></label>
         <input id="set-retention" type="number" min="1" max="3650" value="365">
-        <button type="button" class="btn-primary" id="btn-save-settings">Save settings</button>
+        <button type="button" class="btn-primary" id="btn-save-settings" data-t="saveSettings"></button>
       </div>
     </details>
   </div>
 
   <p id="admin-footer" class="muted" style="text-align:center"></p>
 
-  <div id="preview-modal" class="modal-backdrop" role="dialog" aria-modal="true">
+  <div id="preview-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="preview-title">
     <div class="modal">
       <div class="row-between">
-        <h3 id="preview-title">Report Preview</h3>
-        <button type="button" class="btn-secondary btn-sm" id="btn-close-preview">Close</button>
+        <h3 id="preview-title"></h3>
+        <button type="button" class="btn-secondary" id="btn-close-preview" data-t="close"></button>
       </div>
       <div id="preview-meta" class="muted"></div>
       <div id="preview-html" class="preview-frame"></div>
       <div class="row-between">
-        <button type="button" class="btn-secondary btn-sm" id="btn-close-preview-2">Close</button>
-        <button type="button" class="btn-primary btn-sm" id="btn-send-from-preview">Send this report</button>
+        <button type="button" class="btn-secondary" id="btn-close-preview-2" data-t="close"></button>
+        <button type="button" class="btn-primary" id="btn-send-from-preview" data-t="sendThisReport"></button>
       </div>
     </div>
   </div>
@@ -421,8 +463,9 @@
         `<path d="${path}" fill="#172334"/></svg>`;
     }
 
+    <?!= include_("AdminStrings") ?>
     const $ = id => document.getElementById(id);
-    let state = null, currentQrSvg = "", currentQrUrl = "", previewRecipientId = "";
+    let state = null, currentQrSvg = "", currentQrUrl = "", previewRecipientId = "", editingMemberId = "";
 
     function localDateIso() {
       const d = new Date();
@@ -444,7 +487,7 @@
       return new Promise((resolve, reject) => {
         google.script.run
           .withSuccessHandler(res => {
-            if (!res) reject(new Error("Empty server response (check Apps Script Executions log)."));
+            if (!res) reject(new Error(t("emptyResponse")));
             else resolve(res);
           })
           .withFailureHandler(err => reject(new Error(err && err.message ? err.message : String(err))))
@@ -464,17 +507,45 @@
       }[c]));
     }
 
+    function roleText(role) {
+      if (role === "Speaker") return t("roleSpeaker");
+      if (role === "Evaluator") return t("roleEvaluator");
+      if (role === "Meeting Role") return t("roleMeetingRole");
+      return role;
+    }
+
+    function deliveryText(r) {
+      if (r.responseCount === 0) return t("noFeedback");
+      switch (r.deliveryStatus) {
+        case "SENT": return t("statusSent");
+        case "SENDING": return t("statusSending");
+        case "ERROR": return t("statusError");
+        case "NOT_SENT": return t("statusNotSent");
+        case "TEST_SENT": return t("statusTestSent");
+        case "TEST_ERROR": return t("statusTestError");
+        case "DRY_RUN": return t("statusDryRun");
+        default: return r.deliveryStatus;
+      }
+    }
+
+    function modeSettings() {
+      const s = (state && state.settings) || {};
+      return {
+        dryRun: String(s["Dry Run"] || "").toUpperCase() === "TRUE",
+        testEmail: (s["Test Email Override"] || "").trim()
+      };
+    }
+
     function render(dashboard) {
       state = dashboard;
       const s = dashboard.settings || {};
-      const dryRun = String(s["Dry Run"] || "").toUpperCase() === "TRUE";
-      const testEmail = (s["Test Email Override"] || "").trim();
+      const { dryRun, testEmail } = modeSettings();
       const banner = $("test-mode-banner");
       if (dryRun) {
-        banner.textContent = "DRY RUN MODE ACTIVE: Reports will be logged only; zero emails will be sent.";
+        banner.textContent = t("bannerDryRun");
         banner.style.display = "block";
       } else if (testEmail) {
-        banner.textContent = "TEST OVERRIDE ACTIVE: All emails redirect to " + testEmail + " (real recipients are untouched).";
+        banner.textContent = t("bannerTest", { email: testEmail });
         banner.style.display = "block";
       } else {
         banner.style.display = "none";
@@ -488,22 +559,30 @@
       $("set-retention").value = s["Retention Days"] || "365";
 
       $("quota-badge").textContent = dashboard.quotaRemaining >= 0
-        ? "Email quota: " + dashboard.quotaRemaining + "/day"
-        : "Email quota: check auth";
-      $("admin-footer").textContent = "Signed in as: " + (dashboard.adminEmail || "editor");
+        ? t("quota", { n: dashboard.quotaRemaining })
+        : t("quotaUnknown");
+      $("admin-footer").textContent = t("signedInAs", { email: dashboard.adminEmail || "" });
+
+      renderMembers();
+      renderMemberPicker();
 
       const sel = $("meeting-select");
       sel.innerHTML = "";
       if (!dashboard.meetings.length) {
-        sel.innerHTML = '<option value="">No meetings yet</option>';
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = t("noMeetings");
+        sel.appendChild(opt);
         $("meeting-status-badge").textContent = "—";
         $("meeting-status-badge").className = "badge b-closed";
-        $("meeting-stats").textContent = "Create your first meeting below.";
+        $("meeting-stats").textContent = t("createFirstMeeting");
         $("btn-toggle-status").disabled = true;
+        $("btn-toggle-status").textContent = t("closeCollection");
         $("qr-card").style.display = "none";
-        $("recipients-list").textContent = "Create a meeting first.";
+        $("recipients-list").textContent = t("createMeetingFirst");
         $("btn-send-all").disabled = true;
         $("btn-retry-failed").disabled = true;
+        $("btn-add-person").disabled = true;
         return;
       }
 
@@ -517,12 +596,14 @@
 
       const m = dashboard.selectedMeeting;
       const isOpen = m.status === "OPEN";
-      $("meeting-status-badge").textContent = m.status;
+      const activeRecipients = dashboard.recipients.filter(r => r.active);
+      const removedRecipients = dashboard.recipients.filter(r => !r.active);
+      $("meeting-status-badge").textContent = isOpen ? t("statusOpen") : t("statusClosed");
       $("meeting-status-badge").className = "badge " + (isOpen ? "b-open" : "b-closed");
       $("btn-toggle-status").disabled = false;
-      $("btn-toggle-status").textContent = isOpen ? "Close collection" : "Reopen";
-      $("meeting-stats").textContent =
-        dashboard.totalResponses + " synced response(s) · " + dashboard.recipients.filter(r => r.active).length + " active recipient(s)";
+      $("btn-toggle-status").textContent = isOpen ? t("closeCollection") : t("reopen");
+      $("btn-add-person").disabled = false;
+      $("meeting-stats").textContent = t("meetingStats", { responses: dashboard.totalResponses, people: activeRecipients.length });
 
       $("qr-card").style.display = "block";
       const baseUrl = (s["PWA Base URL"] || "").trim();
@@ -549,42 +630,123 @@
       let unsentCount = 0, failedCount = 0;
 
       if (!dashboard.recipients.length) {
-        list.textContent = "No recipients yet. Add speakers/evaluators below.";
+        list.textContent = t("noPeople");
       } else {
-        dashboard.recipients.forEach(r => {
+        activeRecipients.forEach((r, idx) => {
           const blockedLive = (r.deliveryStatus === "SENT" || r.deliveryStatus === "SENDING") && !testEmail && !dryRun;
-          if (r.active && r.responseCount > 0 && r.deliveryStatus !== "SENT" && r.deliveryStatus !== "SENDING") unsentCount++;
-          if (r.active && r.responseCount > 0 && r.deliveryStatus === "ERROR") failedCount++;
-
-          const row = document.createElement("div");
-          row.className = "rec-item";
-          const statusClass = r.deliveryStatus === "SENT" ? "b-sent"
-            : (r.deliveryStatus === "ERROR" || r.deliveryStatus === "TEST_ERROR") ? "b-err"
-            : (r.deliveryStatus === "TEST_SENT" || r.deliveryStatus === "DRY_RUN") ? "b-test"
-            : "b-wait";
-          const statusText = r.responseCount === 0
-            ? "No feedback"
-            : (r.deliveryStatus === "SENDING" ? "In progress (check log)" : r.deliveryStatus);
-
-          row.innerHTML =
-            `<div class="row-between">` +
-              `<div><strong>${esc(r.name)}</strong> <span class="muted">(${esc(r.role)}${r.active ? "" : ", inactive"})</span></div>` +
-              `<span class="badge ${statusClass}">${esc(statusText)}</span>` +
-            `</div>` +
-            `<div class="row-between" style="margin-top:4px">` +
-              `<span class="muted">${r.responseCount} item(s) · ${esc(r.email || "NO EMAIL")}</span>` +
-              `<div class="row">` +
-                `<button type="button" class="btn-secondary btn-sm" data-preview="${esc(r.id)}">Preview</button>` +
-                `<button type="button" class="btn-primary btn-sm" data-send="${esc(r.id)}" ${(!r.active || r.responseCount === 0 || blockedLive) ? "disabled" : ""}>${r.deliveryStatus === "ERROR" ? "Retry" : "Send"}</button>` +
-              `</div>` +
-            `</div>` +
-            (r.deliveryDetails ? `<div class="muted" style="margin-top:2px">${esc(r.deliveryDetails)}</div>` : "");
+          if (r.responseCount > 0 && r.deliveryStatus !== "SENT" && r.deliveryStatus !== "SENDING") unsentCount++;
+          if (r.responseCount > 0 && r.deliveryStatus === "ERROR") failedCount++;
+          const row = recipientRow(r);
+          row.innerHTML +=
+            `<div class="row wrap">` +
+              `<button type="button" class="btn-secondary btn-icon" data-move="-1" data-rid="${esc(r.id)}" aria-label="${esc(t("moveUp", { name: r.name }))}" ${idx === 0 ? "disabled" : ""}>↑</button>` +
+              `<button type="button" class="btn-secondary btn-icon" data-move="1" data-rid="${esc(r.id)}" aria-label="${esc(t("moveDown", { name: r.name }))}" ${idx === activeRecipients.length - 1 ? "disabled" : ""}>↓</button>` +
+              `<button type="button" class="btn-secondary" data-preview="${esc(r.id)}">${esc(t("preview"))}</button>` +
+              `<button type="button" class="btn-primary" data-send="${esc(r.id)}" ${(r.responseCount === 0 || blockedLive) ? "disabled" : ""}>${esc(r.deliveryStatus === "ERROR" ? t("retry") : t("send"))}</button>` +
+              `<button type="button" class="btn-danger" data-remove="${esc(r.id)}">${esc(t("remove"))}</button>` +
+            `</div>`;
           list.appendChild(row);
         });
+        if (removedRecipients.length) {
+          const heading = document.createElement("h3");
+          heading.textContent = t("removedHeading");
+          list.appendChild(heading);
+          removedRecipients.forEach(r => {
+            const row = recipientRow(r);
+            row.innerHTML +=
+              `<div class="row wrap">` +
+                `<button type="button" class="btn-secondary" data-preview="${esc(r.id)}">${esc(t("preview"))}</button>` +
+              `</div>`;
+            list.appendChild(row);
+          });
+        }
       }
 
       $("btn-send-all").disabled = !(unsentCount > 0 || ((testEmail || dryRun) && dashboard.totalResponses > 0));
       $("btn-retry-failed").disabled = failedCount === 0;
+    }
+
+    function recipientRow(r) {
+      const row = document.createElement("div");
+      row.className = "rec-item";
+      const statusClass = r.deliveryStatus === "SENT" ? "b-sent"
+        : (r.deliveryStatus === "ERROR" || r.deliveryStatus === "TEST_ERROR") ? "b-err"
+        : (r.deliveryStatus === "TEST_SENT" || r.deliveryStatus === "DRY_RUN") ? "b-test"
+        : "b-wait";
+      row.innerHTML =
+        `<div class="row-between">` +
+          `<div><strong>${esc(r.name)}</strong> <span class="muted">(${esc(roleText(r.role))})</span></div>` +
+          `<span class="badge ${statusClass}">${esc(deliveryText(r))}</span>` +
+        `</div>` +
+        `<div class="muted">${esc(t("itemCount", { n: r.responseCount, email: r.email || t("noEmail") }))}</div>` +
+        (r.deliveryDetails ? `<div class="muted">${esc(r.deliveryDetails)}</div>` : "");
+      return row;
+    }
+
+    function memberMatches(m, query) {
+      const q = query.trim().toLowerCase();
+      return !q || m.name.toLowerCase().includes(q) || m.email.toLowerCase().includes(q);
+    }
+
+    function sortedMembers() {
+      return ((state && state.members) || []).slice().sort((a, b) => a.name.localeCompare(b.name));
+    }
+
+    function renderMembers() {
+      const members = sortedMembers();
+      $("members-summary").textContent = t("membersHeading", { n: members.filter(m => m.active).length });
+      const list = $("members-list");
+      list.innerHTML = "";
+      const shown = members.filter(m => memberMatches(m, $("mb-search").value));
+      if (!shown.length) {
+        list.innerHTML = `<p class="muted">${esc(members.length ? t("noMatches") : t("noMembers"))}</p>`;
+        return;
+      }
+      shown.forEach(m => {
+        const row = document.createElement("div");
+        row.className = "rec-item row-between";
+        row.innerHTML =
+          `<button type="button" class="btn-link" data-edit-member="${esc(m.id)}" aria-label="${esc(t("editMember") + ": " + m.name)}">` +
+            `<strong>${esc(m.name)}</strong>${m.active ? "" : ` <span class="muted">(${esc(t("inactive"))})</span>`}<br>` +
+            `<span class="muted">${esc(m.email)}</span>` +
+          `</button>` +
+          `<button type="button" class="btn-secondary" data-member-active="${m.active ? "false" : "true"}" data-mid="${esc(m.id)}">` +
+            `${esc(m.active ? t("deactivate") : t("reactivate"))}</button>`;
+        list.appendChild(row);
+      });
+    }
+
+    function renderMemberPicker() {
+      const sel = $("ap-member");
+      const current = sel.value;
+      sel.innerHTML = "";
+      const active = sortedMembers().filter(m => m.active && memberMatches(m, $("ap-search").value));
+      if (!active.length) {
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = t("noMatches");
+        sel.appendChild(opt);
+        return;
+      }
+      active.forEach(m => {
+        const opt = document.createElement("option");
+        opt.value = m.id;
+        opt.textContent = m.name + " (" + m.email + ")";
+        sel.appendChild(opt);
+      });
+      if (active.some(m => m.id === current)) sel.value = current;
+    }
+
+    function renderMemberForm() {
+      $("mb-form-title").textContent = editingMemberId ? t("editMember") : t("newMember");
+      $("btn-cancel-member").style.display = editingMemberId ? "" : "none";
+    }
+
+    function resetMemberForm() {
+      editingMemberId = "";
+      $("mb-name").value = "";
+      $("mb-email").value = "";
+      renderMemberForm();
     }
 
     async function loadDashboard(meetingId, btn) {
@@ -596,6 +758,12 @@
       }
     }
 
+    $("language").addEventListener("change", e => {
+      lang = e.target.value === "nl" ? "nl" : "en";
+      try { localStorage.setItem(LANG_KEY, lang); } catch (_e) {}
+      applyLanguage();
+    });
+
     $("btn-refresh").addEventListener("click", () => loadDashboard(state && state.selectedMeeting ? state.selectedMeeting.id : "", $("btn-refresh")));
     $("meeting-select").addEventListener("change", e => loadDashboard(e.target.value));
 
@@ -604,7 +772,7 @@
       const next = state.selectedMeeting.status === "OPEN" ? "CLOSED" : "OPEN";
       try {
         render(await withBusy($("btn-toggle-status"), () => runServer("setMeetingStatusAdmin", state.selectedMeeting.id, next)));
-        showToast("Meeting status updated to " + next + ".");
+        showToast(t("statusUpdated", { status: next === "OPEN" ? t("statusOpen") : t("statusClosed") }));
       } catch (err) { showToast(err.message, "err"); }
     });
 
@@ -618,7 +786,7 @@
       const date = $("nm-date").value;
       const title = $("nm-title").value.trim();
       const cloneFrom = $("nm-clone").checked && state && state.selectedMeeting ? state.selectedMeeting.id : "";
-      if (!id) { showToast("Enter a Meeting ID.", "warn"); return; }
+      if (!id) { showToast(t("enterMeetingId"), "warn"); return; }
       try {
         render(await withBusy($("btn-create-meeting"), () => runServer("createMeetingAdmin", {
           meetingId: id, date, title, cloneFromMeetingId: cloneFrom
@@ -626,22 +794,61 @@
         $("nm-id").value = localDateIso();
         delete $("nm-id").dataset.edited;
         $("new-meeting-details").open = false;
-        showToast("Meeting " + id + " created and activated.");
+        showToast(t("meetingCreated", { id }));
       } catch (err) { showToast(err.message, "err"); }
     });
 
-    $("btn-add-rec").addEventListener("click", async () => {
+    $("ap-search").addEventListener("input", renderMemberPicker);
+    $("btn-add-person").addEventListener("click", async () => {
       if (!state || !state.selectedMeeting) return;
+      const memberId = $("ap-member").value;
+      if (!memberId) { showToast(t("chooseMember"), "warn"); return; }
+      const member = (state.members || []).find(x => x.id === memberId);
       try {
-        render(await withBusy($("btn-add-rec"), () => runServer("addRecipientAdmin", {
+        render(await withBusy($("btn-add-person"), () => runServer("addRecipientAdmin", {
           meetingId: state.selectedMeeting.id,
-          name: $("ar-name").value.trim(),
-          email: $("ar-email").value.trim(),
-          role: $("ar-role").value
+          memberId,
+          role: $("ap-role").value
         })));
-        $("ar-name").value = "";
-        $("ar-email").value = "";
-        showToast("Recipient added.");
+        $("ap-search").value = "";
+        renderMemberPicker();
+        showToast(t("personAdded", { name: member ? member.name : "" }));
+      } catch (err) { showToast(err.message, "err"); }
+    });
+
+    $("mb-search").addEventListener("input", renderMembers);
+    $("members-list").addEventListener("click", async e => {
+      const editBtn = e.target.closest("[data-edit-member]");
+      if (editBtn) {
+        const m = (state.members || []).find(x => x.id === editBtn.dataset.editMember);
+        if (!m) return;
+        editingMemberId = m.id;
+        $("mb-name").value = m.name;
+        $("mb-email").value = m.email;
+        renderMemberForm();
+        $("mb-name").focus();
+        return;
+      }
+      const activeBtn = e.target.closest("[data-member-active]");
+      if (activeBtn) {
+        try {
+          render(await withBusy(activeBtn, () => runServer(
+            "setMemberActiveAdmin", activeBtn.dataset.mid, activeBtn.dataset.memberActive === "true"
+          )));
+          showToast(t("memberUpdated"));
+        } catch (err) { showToast(err.message, "err"); }
+      }
+    });
+    $("btn-cancel-member").addEventListener("click", resetMemberForm);
+    $("btn-save-member").addEventListener("click", async () => {
+      try {
+        render(await withBusy($("btn-save-member"), () => runServer("saveMemberAdmin", {
+          memberId: editingMemberId,
+          name: $("mb-name").value.trim(),
+          email: $("mb-email").value.trim()
+        })));
+        resetMemberForm();
+        showToast(t("memberSaved"));
       } catch (err) { showToast(err.message, "err"); }
     });
 
@@ -655,24 +862,45 @@
           "Dry Run": $("set-dry-run").checked ? "TRUE" : "FALSE",
           "Retention Days": $("set-retention").value.trim()
         })));
-        showToast("Settings saved.");
+        showToast(t("settingsSaved"));
       } catch (err) { showToast(err.message, "err"); }
     });
 
     $("recipients-list").addEventListener("click", async e => {
+      const moveBtn = e.target.closest("[data-move]");
+      if (moveBtn) {
+        const ids = state.recipients.filter(r => r.active).map(r => r.id);
+        const i = ids.indexOf(moveBtn.dataset.rid);
+        const j = i + Number(moveBtn.dataset.move);
+        if (i < 0 || j < 0 || j >= ids.length) return;
+        [ids[i], ids[j]] = [ids[j], ids[i]];
+        try {
+          render(await withBusy(moveBtn, () => runServer("setRecipientOrderAdmin", state.selectedMeeting.id, ids)));
+        } catch (err) { showToast(err.message, "err"); }
+        return;
+      }
+      const removeBtn = e.target.closest("[data-remove]");
+      if (removeBtn) {
+        const rec = state.recipients.find(r => r.id === removeBtn.dataset.remove);
+        if (!rec || !confirm(t("confirmRemove", { name: rec.name }))) return;
+        try {
+          render(await withBusy(removeBtn, () => runServer("removeRecipientAdmin", state.selectedMeeting.id, rec.id)));
+          showToast(t("removedToast"));
+        } catch (err) { showToast(err.message, "err"); }
+        return;
+      }
       const pBtn = e.target.closest("[data-preview]");
       if (pBtn) {
         const rid = pBtn.dataset.preview;
         try {
           const prev = await withBusy(pBtn, () => runServer("previewRecipientReportAdmin", state.selectedMeeting.id, rid));
           previewRecipientId = rid;
-          $("preview-title").textContent = "Preview: " + prev.recipientName;
-          $("preview-meta").textContent = "To: " + prev.recipientEmail + " · Subject: " + prev.subject;
+          $("preview-title").textContent = t("previewFor", { name: prev.recipientName });
+          $("preview-meta").textContent = t("previewMeta", { email: prev.recipientEmail, subject: prev.subject });
           $("preview-html").innerHTML = prev.html;
           const rec = (state && state.recipients || []).find(x => x.id === rid);
-          const s = (state && state.settings) || {};
-          const testOrDry = Boolean((s["Test Email Override"] || "").trim() || String(s["Dry Run"] || "").toUpperCase() === "TRUE");
-          const blockedLive = rec && (rec.deliveryStatus === "SENT" || rec.deliveryStatus === "SENDING") && !testOrDry;
+          const { dryRun, testEmail } = modeSettings();
+          const blockedLive = rec && (rec.deliveryStatus === "SENT" || rec.deliveryStatus === "SENDING") && !testEmail && !dryRun;
           $("btn-send-from-preview").disabled = !rec || !rec.active || prev.count === 0 || blockedLive;
           $("preview-modal").classList.add("open");
         } catch (err) { showToast(err.message, "err"); }
@@ -693,20 +921,19 @@
 
     async function triggerSend(mode, recipientId, btn) {
       if (!state || !state.selectedMeeting) return;
-      const dryRun = String((state.settings || {})["Dry Run"] || "").toUpperCase() === "TRUE";
-      const testEmail = ((state.settings || {})["Test Email Override"] || "").trim();
-      const label = dryRun ? "DRY RUN" : testEmail ? "TEST OVERRIDE (" + testEmail + ")" : "LIVE EMAIL SEND";
-      if (!confirm(label + "\n\nProceed with '" + mode + "' for meeting " + state.selectedMeeting.id + "?")) return;
+      const { dryRun, testEmail } = modeSettings();
+      const label = dryRun ? t("confirmDryRun") : testEmail ? t("confirmTest", { email: testEmail }) : t("confirmLive");
+      const modeLabel = mode === "unsent" ? t("modeUnsent") : mode === "retry_failed" ? t("modeRetry") : t("modeSingle");
+      if (!confirm(t("confirmSend", { label, mode: modeLabel, meeting: state.selectedMeeting.id }))) return;
       try {
         const res = await withBusy(btn, () => runServer("sendReportsAdmin", {
           meetingId: state.selectedMeeting.id, mode, recipientId: recipientId || ""
         }));
         render(res.dashboard);
         showToast(
-          "Done — Sent: " + res.sent +
-          (res.testSent ? ", Test: " + res.testSent : "") +
-          (res.dryRun ? ", Dry-run: " + res.dryRun : "") +
-          ", Skipped: " + res.skipped + ", Failed: " + res.failed,
+          t("sendDone", { sent: res.sent, skipped: res.skipped, failed: res.failed }) +
+          (res.testSent ? t("sendDoneTest", { n: res.testSent }) : "") +
+          (res.dryRun ? t("sendDoneDry", { n: res.dryRun }) : ""),
           res.failed ? "warn" : "ok"
         );
       } catch (err) { showToast(err.message, "err"); }
@@ -730,7 +957,7 @@
     $("btn-copy-url").addEventListener("click", async () => {
       if (!currentQrUrl) return;
       const ok = await copyTextSafe(currentQrUrl);
-      showToast(ok ? "Meeting link copied." : "Select and copy the URL manually.", ok ? "ok" : "warn");
+      showToast(ok ? t("linkCopied") : t("copyManually"), ok ? "ok" : "warn");
     });
     $("btn-dl-svg").addEventListener("click", () => {
       if (!currentQrSvg || !state || !state.selectedMeeting) return;
@@ -749,10 +976,10 @@
         URL.revokeObjectURL(url);
         canvas.toBlob(blob => {
           if (blob) triggerDownload(blob, "qr-" + state.selectedMeeting.id + ".png");
-          else showToast("PNG export failed — use SVG instead.", "warn");
+          else showToast(t("pngFailed"), "warn");
         }, "image/png");
       };
-      img.onerror = () => { URL.revokeObjectURL(url); showToast("PNG export failed — use SVG instead.", "warn"); };
+      img.onerror = () => { URL.revokeObjectURL(url); showToast(t("pngFailed"), "warn"); };
       img.src = url;
     });
     function triggerDownload(blob, filename) {
@@ -765,6 +992,7 @@
     $("nm-date").value = todayLocal;
     $("nm-id").value = todayLocal;
     $("nm-id").placeholder = todayLocal;
+    applyLanguage();
     loadDashboard();
   </script>
 </body>

@@ -3,10 +3,11 @@
  *
  * Container-bound to the private committee Google Sheet.
  * Public Web App: Execute as "Me", Who has access "Anyone".
- * Committee Admin: Runs inside Google Sheets via AdminSidebar.html (Editor access + optional allowlist).
+ * Committee Admin: AdminSidebar.html, inside Google Sheets or as the phone page (?view=admin) of a
+ * second deployment that runs as the signed-in user (Editor access + optional allowlist).
  */
 
-const APP_VERSION = "1.1.1";
+const APP_VERSION = "1.2.0";
 const MAX_TEXT_LEN = 1500;
 const MAX_BATCH_SIZE = 25;
 const MAX_CHECK_IDS = 50;
@@ -19,11 +20,13 @@ const TAB = {
   RESPONSES: "Responses",
   LOG: "Delivery Log"
 };
+// Kept out of TAB on purpose: hasRequiredTabs_ must still accept Sheets created before the Members tab.
+const MEMBERS_TAB = "Members";
 
 const HEADERS = {
   [TAB.SETTINGS]: ["Key", "Value"],
   [TAB.MEETINGS]: ["Meeting ID", "Date", "Title", "Public Key", "Status"],
-  [TAB.RECIPIENTS]: ["Meeting ID", "Recipient ID", "Name", "Email", "Role", "Active"],
+  [TAB.RECIPIENTS]: ["Meeting ID", "Recipient ID", "Name", "Email", "Role", "Active", "Member ID", "Order"],
   [TAB.RESPONSES]: [
     "Submission ID", "Meeting ID", "Recipient ID", "Recipient Name",
     "Kind", "Top 1", "Tip", "Top 2", "Language", "Submitted At", "Received At"
@@ -31,7 +34,8 @@ const HEADERS = {
   [TAB.LOG]: [
     "Timestamp", "Meeting ID", "Recipient ID", "Recipient Name",
     "Email", "Status", "Details", "Sent By"
-  ]
+  ],
+  [MEMBERS_TAB]: ["Member ID", "Name", "Email", "Active"]
 };
 
 const DEFAULT_SETTINGS = [
@@ -64,6 +68,11 @@ function onOpen() {
     .addToUi();
 }
 
+// Apps Script include pattern: <?!= include_("Name") ?> inside a template pastes that HTML file verbatim.
+function include_(name) {
+  return HtmlService.createHtmlOutputFromFile(name).getContent();
+}
+
 function openAdminSidebar() {
   try {
     assertCommitteeAuthorized_();
@@ -72,7 +81,7 @@ function openAdminSidebar() {
     SpreadsheetApp.getUi().alert(String(err.message || err));
     return;
   }
-  const html = HtmlService.createHtmlOutputFromFile("AdminSidebar")
+  const html = HtmlService.createTemplateFromFile("AdminSidebar").evaluate()
     .setTitle("Toastmasters Feedback Hub")
     .setWidth(380);
   SpreadsheetApp.getUi().showSidebar(html);
@@ -91,8 +100,10 @@ function setupHub() {
   ss.getSheetByName(TAB.SETTINGS).getRange("A:B").setNumberFormat("@");
   ss.getSheetByName(TAB.MEETINGS).getRange("A:E").setNumberFormat("@");
   ss.getSheetByName(TAB.RECIPIENTS).getRange("A:E").setNumberFormat("@");
+  ss.getSheetByName(TAB.RECIPIENTS).getRange("G:G").setNumberFormat("@");
   ss.getSheetByName(TAB.RESPONSES).getRange("A:K").setNumberFormat("@");
   ss.getSheetByName(TAB.LOG).getRange("A:H").setNumberFormat("@");
+  ss.getSheetByName(MEMBERS_TAB).getRange("A:D").setNumberFormat("@");
 
   const settings = ss.getSheetByName(TAB.SETTINGS);
   const existingKeys = new Set(
@@ -145,6 +156,18 @@ function doGet(e) {
     const p = (e && e.parameter) || {};
     const action = String(p.action || "").trim();
 
+    if (String(p.view || "").trim() === "admin") {
+      // Refusals stay JSON: an HtmlService page here would expose every admin function via google.script.run.
+      try {
+        assertCommitteeAuthorized_();
+      } catch (authErr) {
+        return jsonOut_({ ok: false, code: "ACCESS_DENIED", error: String(authErr.message || authErr) });
+      }
+      return HtmlService.createTemplateFromFile("AdminSidebar").evaluate()
+        .setTitle("Toastmasters Feedback Hub")
+        .addMetaTag("viewport", "width=device-width, initial-scale=1");
+    }
+
     if (action === "ping") {
       return jsonOut_({ ok: true, service: "toastmasters-feedback-hub", version: APP_VERSION });
     }
@@ -171,8 +194,8 @@ function doGet(e) {
         });
       }
       // Strictly never expose recipient Email on the public endpoint.
-      const recipients = rows_(TAB.RECIPIENTS)
-        .filter(r => normalizeId_(r["Meeting ID"]) === meeting.id && truthy_(r.Active))
+      const recipients = sortRecipientRows_(rows_(TAB.RECIPIENTS)
+        .filter(r => normalizeId_(r["Meeting ID"]) === meeting.id && truthy_(r.Active)))
         .map(r => ({
           id: normalizeId_(r["Recipient ID"]),
           name: String(r.Name || "").trim(),
@@ -398,17 +421,20 @@ function getAdminDashboard(requestedMeetingId) {
 
     const logStatus = getDeliveryStatusMap_(selectedMeeting.id);
 
-    recipients = rows_(TAB.RECIPIENTS)
-      .filter(r => normalizeId_(r["Meeting ID"]) === selectedMeeting.id)
+    recipients = sortRecipientRows_(rows_(TAB.RECIPIENTS)
+      .filter(r => normalizeId_(r["Meeting ID"]) === selectedMeeting.id))
       .map(r => {
         const rid = normalizeId_(r["Recipient ID"]);
         const info = logStatus[rid] || { status: "NOT_SENT", details: "", timestamp: "", sentEver: false, inFlight: false };
         const effectiveStatus = info.sentEver ? "SENT" : (info.inFlight ? "SENDING" : info.status);
+        const order = recipientOrder_(r);
         return {
           id: rid,
           name: String(r.Name || "").trim(),
           email: String(r.Email || "").trim(),
           role: String(r.Role || "").trim(),
+          memberId: normalizeId_(r["Member ID"]),
+          order: Number.isFinite(order) ? order : null,
           active: truthy_(r.Active),
           responseCount: countByRecipient[rid] || 0,
           deliveryStatus: effectiveStatus,
@@ -433,6 +459,12 @@ function getAdminDashboard(requestedMeetingId) {
     meetings,
     selectedMeeting,
     recipients,
+    members: rows_(MEMBERS_TAB).map(r => ({
+      id: normalizeId_(r["Member ID"]),
+      name: String(r.Name || "").trim(),
+      email: String(r.Email || "").trim(),
+      active: truthy_(r.Active)
+    })).filter(m => m.id),
     totalResponses
   };
 }
@@ -543,15 +575,17 @@ function createMeetingAdmin(input) {
         r => normalizeId_(r["Meeting ID"]) === cloneFromId && truthy_(r.Active)
       );
       if (sourceRecipients.length) {
-        const rSheet = SpreadsheetApp.getActive().getSheetByName(TAB.RECIPIENTS);
-        const cloneRows = sourceRecipients.map(r => [
-          meetingId,
-          normalizeId_(r["Recipient ID"]),
-          String(r.Name || "").trim(),
-          String(r.Email || "").trim(),
-          String(r.Role || "").trim(),
-          true
-        ]);
+        const rSheet = ensureSheet_(SpreadsheetApp.getActive(), TAB.RECIPIENTS, HEADERS[TAB.RECIPIENTS]);
+        const cloneRows = sourceRecipients.map(r => ({
+          "Meeting ID": meetingId,
+          "Recipient ID": normalizeId_(r["Recipient ID"]),
+          "Name": String(r.Name || "").trim(),
+          "Email": String(r.Email || "").trim(),
+          "Role": String(r.Role || "").trim(),
+          "Active": true,
+          "Member ID": normalizeId_(r["Member ID"]),
+          "Order": r.Order == null ? "" : r.Order
+        }));
         appendRecipientRows_(rSheet, cloneRows);
       }
     }
@@ -600,33 +634,198 @@ function addRecipientAdmin(input) {
   assertCommitteeAuthorized_();
   ensureTabsExist_();
   const meetingId = normalizeId_((input && input.meetingId) || "");
-  const name = String((input && input.name) || "").trim();
-  const email = String((input && input.email) || "").trim();
+  const memberId = normalizeId_((input && input.memberId) || "");
+  let name = String((input && input.name) || "").trim();
+  let email = String((input && input.email) || "").trim();
   const role = String((input && input.role) || "Speaker").trim();
   if (!meetingId || !findMeeting_(meetingId)) throw new Error("Select a valid meeting first.");
-  if (!name) throw new Error("Recipient name is required.");
-  if (!isValidEmail_(email)) throw new Error("Valid recipient email address is required.");
+  if (!memberId) {
+    if (!name) throw new Error("Recipient name is required.");
+    if (!isValidEmail_(email)) throw new Error("Valid recipient email address is required.");
+  }
 
   const lock = LockService.getScriptLock();
   lock.waitLock(LOCK_TIMEOUT_MS);
   try {
-    const existingIds = new Set(
-      rows_(TAB.RECIPIENTS)
-        .filter(r => normalizeId_(r["Meeting ID"]) === meetingId)
-        .map(r => normalizeId_(r["Recipient ID"]))
-    );
+    const rSheet = ensureSheet_(SpreadsheetApp.getActive(), TAB.RECIPIENTS, HEADERS[TAB.RECIPIENTS]);
+    const meetingRows = rows_(TAB.RECIPIENTS).filter(r => normalizeId_(r["Meeting ID"]) === meetingId);
+    if (memberId) {
+      const member = rows_(MEMBERS_TAB).find(m => normalizeId_(m["Member ID"]) === memberId);
+      if (!member || !truthy_(member.Active)) throw new Error("Choose an active member.");
+      // Meeting rows copy name and email so old reports and logs never change when a member is edited.
+      name = String(member.Name || "").trim();
+      email = String(member.Email || "").trim();
+      const sameRole = meetingRows.some(r =>
+        truthy_(r.Active) &&
+        normalizeId_(r["Member ID"]) === memberId &&
+        String(r.Role || "").trim().toLowerCase() === role.toLowerCase()
+      );
+      if (sameRole) throw new Error(name + " already has the role " + role + " in this meeting.");
+    }
+    const existingIds = new Set(meetingRows.map(r => normalizeId_(r["Recipient ID"])));
     const baseSlug = slugify_(role + "-" + name) || "recipient";
     let recipientId = baseSlug;
     let n = 2;
     while (existingIds.has(recipientId)) {
       recipientId = baseSlug + "-" + n++;
     }
-    const rSheet = SpreadsheetApp.getActive().getSheetByName(TAB.RECIPIENTS);
-    appendRecipientRows_(rSheet, [[meetingId, recipientId, name, email, role, true]]);
+    const maxOrder = meetingRows.reduce((max, r) => {
+      const order = recipientOrder_(r);
+      return Number.isFinite(order) ? Math.max(max, order) : max;
+    }, 0);
+    appendRecipientRows_(rSheet, [{
+      "Meeting ID": meetingId,
+      "Recipient ID": recipientId,
+      "Name": name,
+      "Email": email,
+      "Role": role,
+      "Active": true,
+      "Member ID": memberId,
+      "Order": maxOrder + 1
+    }]);
   } finally {
     lock.releaseLock();
   }
   return getAdminDashboard(meetingId);
+}
+
+function removeRecipientAdmin(meetingId, recipientId) {
+  assertCommitteeAuthorized_();
+  ensureTabsExist_();
+  const targetMeeting = normalizeId_(meetingId);
+  const targetRid = normalizeId_(recipientId);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(LOCK_TIMEOUT_MS);
+  try {
+    const sh = SpreadsheetApp.getActive().getSheetByName(TAB.RECIPIENTS);
+    const values = sh.getDataRange().getValues();
+    const headers = values[0].map(String);
+    const meetingCol = headers.indexOf("Meeting ID");
+    const ridCol = headers.indexOf("Recipient ID");
+    const activeCol = headers.indexOf("Active");
+    const i = values.findIndex((row, idx) =>
+      idx > 0 && normalizeId_(row[meetingCol]) === targetMeeting && normalizeId_(row[ridCol]) === targetRid
+    );
+    if (i < 1) throw new Error("Recipient not found.");
+    // Soft remove: feedback already in Responses stays; config and sends skip inactive rows.
+    sh.getRange(i + 1, activeCol + 1).setValue(false);
+  } finally {
+    lock.releaseLock();
+  }
+  return getAdminDashboard(targetMeeting);
+}
+
+function setRecipientOrderAdmin(meetingId, recipientIds) {
+  assertCommitteeAuthorized_();
+  ensureTabsExist_();
+  const targetMeeting = normalizeId_(meetingId);
+  if (!findMeeting_(targetMeeting)) throw new Error("Meeting not found.");
+  const ids = Array.isArray(recipientIds) ? recipientIds.map(normalizeId_) : [];
+  const lock = LockService.getScriptLock();
+  lock.waitLock(LOCK_TIMEOUT_MS);
+  try {
+    const sh = ensureSheet_(SpreadsheetApp.getActive(), TAB.RECIPIENTS, HEADERS[TAB.RECIPIENTS]);
+    const values = sh.getDataRange().getValues();
+    const headers = values[0].map(String);
+    const meetingCol = headers.indexOf("Meeting ID");
+    const ridCol = headers.indexOf("Recipient ID");
+    const activeCol = headers.indexOf("Active");
+    const orderCol = headers.indexOf("Order");
+    const sheetRowById = {};
+    for (let i = 1; i < values.length; i++) {
+      if (normalizeId_(values[i][meetingCol]) === targetMeeting && truthy_(values[i][activeCol])) {
+        sheetRowById[normalizeId_(values[i][ridCol])] = i + 1;
+      }
+    }
+    const activeIds = Object.keys(sheetRowById);
+    const sameSet = ids.length === activeIds.length &&
+      new Set(ids).size === ids.length &&
+      ids.every(id => sheetRowById[id]);
+    if (!sameSet) throw new Error("List changed, refresh and try again.");
+    ids.forEach((id, idx) => sh.getRange(sheetRowById[id], orderCol + 1).setValue(idx + 1));
+  } finally {
+    lock.releaseLock();
+  }
+  return getAdminDashboard(targetMeeting);
+}
+
+function saveMemberAdmin(input) {
+  assertCommitteeAuthorized_();
+  ensureTabsExist_();
+  const memberId = normalizeId_((input && input.memberId) || "");
+  const name = String((input && input.name) || "").trim();
+  const email = String((input && input.email) || "").trim();
+  if (!name) throw new Error("Member name is required.");
+  if (/^[=+\-@]/.test(name)) throw new Error("A name cannot start with = + - or @.");
+  if (!isValidEmail_(email)) throw new Error("A valid email address is required.");
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(LOCK_TIMEOUT_MS);
+  try {
+    const ss = SpreadsheetApp.getActive();
+    const mSheet = ensureSheet_(ss, MEMBERS_TAB, HEADERS[MEMBERS_TAB]);
+    const values = mSheet.getDataRange().getValues();
+    const headers = values[0].map(String);
+    const idCol = headers.indexOf("Member ID");
+    const rowIdx = memberId ? values.findIndex((row, i) => i > 0 && normalizeId_(row[idCol]) === memberId) : -1;
+    if (memberId && rowIdx < 1) throw new Error("Member not found.");
+
+    if (rowIdx < 1) {
+      assertEmailFreeForActiveMember_(values, headers, email, "");
+      const existingIds = new Set(values.slice(1).map(row => normalizeId_(row[idCol])));
+      let newId;
+      do { newId = "m-" + generatePublicKey_().slice(0, 8); } while (existingIds.has(newId));
+      const rowObj = { "Member ID": newId, "Name": name, "Email": email, "Active": "TRUE" };
+      appendPlainRows_(mSheet, [headers.map(h => rowObj[h] !== undefined ? rowObj[h] : "")]);
+    } else {
+      if (truthy_(values[rowIdx][headers.indexOf("Active")])) {
+        assertEmailFreeForActiveMember_(values, headers, email, memberId);
+      }
+      mSheet.getRange(rowIdx + 1, headers.indexOf("Name") + 1).setNumberFormat("@").setValue(name);
+      mSheet.getRange(rowIdx + 1, headers.indexOf("Email") + 1).setNumberFormat("@").setValue(email);
+
+      // Owner decision: unsent meeting rows follow the edit; sent or in-flight rows keep what was mailed.
+      const rSheet = ensureSheet_(ss, TAB.RECIPIENTS, HEADERS[TAB.RECIPIENTS]);
+      const rValues = rSheet.getDataRange().getValues();
+      const rHeaders = rValues[0].map(String);
+      const col = h => rHeaders.indexOf(h);
+      const statusByMeeting = {};
+      for (let i = 1; i < rValues.length; i++) {
+        if (normalizeId_(rValues[i][col("Member ID")]) !== memberId) continue;
+        const mid = normalizeId_(rValues[i][col("Meeting ID")]);
+        statusByMeeting[mid] = statusByMeeting[mid] || getDeliveryStatusMap_(mid);
+        const st = statusByMeeting[mid][normalizeId_(rValues[i][col("Recipient ID")])];
+        if (st && (st.sentEver || st.inFlight)) continue;
+        rSheet.getRange(i + 1, col("Name") + 1).setNumberFormat("@").setValue(name);
+        rSheet.getRange(i + 1, col("Email") + 1).setNumberFormat("@").setValue(email);
+      }
+    }
+  } finally {
+    lock.releaseLock();
+  }
+  return getAdminDashboard();
+}
+
+function setMemberActiveAdmin(memberId, active) {
+  assertCommitteeAuthorized_();
+  ensureTabsExist_();
+  const targetId = normalizeId_(memberId);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(LOCK_TIMEOUT_MS);
+  try {
+    const mSheet = ensureSheet_(SpreadsheetApp.getActive(), MEMBERS_TAB, HEADERS[MEMBERS_TAB]);
+    const values = mSheet.getDataRange().getValues();
+    const headers = values[0].map(String);
+    const rowIdx = values.findIndex((row, i) => i > 0 && normalizeId_(row[headers.indexOf("Member ID")]) === targetId);
+    if (rowIdx < 1) throw new Error("Member not found.");
+    if (active === true) {
+      assertEmailFreeForActiveMember_(values, headers, String(values[rowIdx][headers.indexOf("Email")] || "").trim(), targetId);
+    }
+    mSheet.getRange(rowIdx + 1, headers.indexOf("Active") + 1).setNumberFormat("@").setValue(active === true ? "TRUE" : "FALSE");
+  } finally {
+    lock.releaseLock();
+  }
+  return getAdminDashboard();
 }
 
 function previewRecipientReportAdmin(meetingId, recipientId) {
@@ -980,17 +1179,29 @@ function ensureTabsExist_() {
 }
 
 function assertCommitteeAuthorized_() {
-  const email = String(Session.getActiveUser().getEmail() || Session.getEffectiveUser().getEmail() || "").trim().toLowerCase();
+  // Active user only: in the execute-as-me public deployment the effective user is the owner,
+  // so falling back to it would hand owner rights to anonymous visitors.
+  const email = String(Session.getActiveUser().getEmail() || "").trim().toLowerCase();
+  if (!email) {
+    throw new Error("Access denied: sign in with your committee Google account.");
+  }
   const allowlistRaw = getSetting_("Committee Emails").trim();
   if (allowlistRaw) {
     const allowed = allowlistRaw.split(/[,;\n]+/).map(s => s.trim().toLowerCase()).filter(Boolean);
-    if (!email || allowed.indexOf(email) === -1) {
+    if (allowed.indexOf(email) === -1) {
       throw new Error(
-        "Access denied: your account (" + (email || "unknown") + ") is not listed in Settings → Committee Emails."
+        "Access denied: your account (" + email + ") is not listed in Settings → Committee Emails."
       );
     }
+    return email;
   }
-  return email || "editor";
+  const ss = SpreadsheetApp.getActive();
+  const owner = ss.getOwner();
+  const editors = ss.getEditors().map(u => String(u.getEmail() || "").trim().toLowerCase());
+  if ((owner && String(owner.getEmail() || "").trim().toLowerCase() === email) || editors.indexOf(email) !== -1) {
+    return email;
+  }
+  throw new Error("Access denied: your account (" + email + ") is not an editor of this spreadsheet.");
 }
 
 function ensureSheet_(ss, name, headers) {
@@ -1028,13 +1239,46 @@ function appendPlainRows_(sh, rows) {
   return startRow;
 }
 
-function appendRecipientRows_(sh, rows) {
-  if (!rows.length) return sh.getLastRow();
+function appendRecipientRows_(sh, rowObjs) {
+  if (!rowObjs.length) return sh.getLastRow();
+  // Written by header name: older Sheets may hold extra or reordered columns.
+  const headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
   const startRow = sh.getLastRow() + 1;
-  ensureRowCapacity_(sh, startRow + rows.length - 1);
-  sh.getRange(startRow, 1, rows.length, 5).setNumberFormat("@");
-  sh.getRange(startRow, 1, rows.length, 6).setValues(rows);
+  ensureRowCapacity_(sh, startRow + rowObjs.length - 1);
+  headers.forEach((h, i) => {
+    // Active stays boolean and Order numeric; every other column is text so IDs never coerce to dates.
+    if (h !== "Active" && h !== "Order") sh.getRange(startRow, i + 1, rowObjs.length, 1).setNumberFormat("@");
+  });
+  sh.getRange(startRow, 1, rowObjs.length, headers.length)
+    .setValues(rowObjs.map(obj => headers.map(h => obj[h] !== undefined ? obj[h] : "")));
   return startRow;
+}
+
+function recipientOrder_(row) {
+  const raw = String(row.Order == null ? "" : row.Order).trim();
+  const n = raw === "" ? NaN : Number(raw);
+  return Number.isFinite(n) ? n : Infinity;
+}
+
+function sortRecipientRows_(recipientRows) {
+  // Numeric Order ascending; blank or unreadable Order last; ties keep Sheet row order.
+  return recipientRows
+    .map((row, index) => ({ row, index, order: recipientOrder_(row) }))
+    .sort((a, b) => (a.order === b.order ? a.index - b.index : (a.order < b.order ? -1 : 1)))
+    .map(x => x.row);
+}
+
+function assertEmailFreeForActiveMember_(memberValues, headers, email, exceptMemberId) {
+  const idCol = headers.indexOf("Member ID");
+  const emailCol = headers.indexOf("Email");
+  const activeCol = headers.indexOf("Active");
+  const target = String(email || "").trim().toLowerCase();
+  const clash = memberValues.slice(1).some(row =>
+    !(exceptMemberId && normalizeId_(row[idCol]) === exceptMemberId) &&
+    truthy_(row[activeCol]) &&
+    String(row[emailCol] || "").trim().toLowerCase() === target
+  );
+  if (clash) throw new Error("Another active member already uses this email address.");
 }
 
 function appendLogRow_(logSheet, row) {
