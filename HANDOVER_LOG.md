@@ -12,3 +12,13 @@
 - Backend (TM001 done by owner): `clasp create` made Sheet https://docs.google.com/spreadsheets/d/17AFE3IJQm-FzSHMpBp5IdVVJKQDOTMgQm6039g_20Jg and its script.
   - Gotcha: `clasp create` overwrote `apps-script/appsscript.json` with Google's default; restored from git before `clasp push`.
   - Deployed @1 "MVP v1.1.1"; exec URL set in `pwa/config.js`. Ping returns a Google sign-in page until the owner runs Feedback Hub > Setup / Verify Tabs once (OAuth grant).
+- Setup run by owner from the script editor (menu had not shown yet). Ping: PASS `{"ok":true,"service":"toastmasters-feedback-hub","version":"1.1.1"}`. All 5 tabs exist.
+- Settings: PWA Base URL = https://micho77.github.io/toastmasters-feedback-hub/ ; Test Email Override = owner's own address (clear before go-live).
+- Test meeting `2026-12-test` (written straight into Meetings/Recipients via the Sheets connector), 6 placeholder recipients on example.invalid.
+- Live E2E (scratch script against /exec), all PASS:
+  config returns 6 recipients and zero emails; wrong key rejected; 40 submissions in 2 batches (25+15) all SAVED;
+  replay of 10 -> 10 DUPLICATE; checkBatch confirms 40; Responses has exactly 40 rows; `=HYPERLINK(...)` stored as text (guard apostrophe).
+  Closed: config and POST both return MEETING_CLOSED. Meeting reopened afterwards for the owner's phone test.
+- Hosted PWA in the built-in browser: meeting label + 6 people load (CORS OK). Service worker did NOT register there
+  ("unknown error occurred when fetching the script", though fetch of sw.js is 200 JS) - most likely the embedded browser; confirm on a real phone (offline test).
+- NOT RUN yet: Preview and Send all unsent (need the owner in the Admin Panel; Test Email Override routes all 6 to the owner).
