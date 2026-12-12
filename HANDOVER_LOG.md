@@ -23,3 +23,4 @@
   ("unknown error occurred when fetching the script", though fetch of sw.js is 200 JS) - most likely the embedded browser; confirm on a real phone (offline test).
 - NOT RUN yet: Preview and Send all unsent (need the owner in the Admin Panel; Test Email Override routes all 6 to the owner).
 - Owner ran Preview + Send all unsent (TM006): PASS. Delivery Log has 7 TEST_SENT rows (one single send, then all 6), every one redirected to the owner's own address by Test Email Override; "production status unchanged" (nothing marked SENT). Owner replaced test recipient 1 with a real member name/address for the test; she received nothing because of the override.
+- 2026-12-12 card RJ7cmlCC landed (538eb10). Deployed: public deployment updated to @3 (v1.2.0, ping 1.2.0), admin deployment updated to @4 (USER_ACCESSING/ANYONE, redirects to Google sign-in). Public ?view=admin returns ACCESS_DENIED JSON. Live config: 6 recipients, no emails. Admin URL kept out of the repo.
