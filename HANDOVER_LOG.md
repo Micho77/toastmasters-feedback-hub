@@ -22,3 +22,4 @@
 - Hosted PWA in the built-in browser: meeting label + 6 people load (CORS OK). Service worker did NOT register there
   ("unknown error occurred when fetching the script", though fetch of sw.js is 200 JS) - most likely the embedded browser; confirm on a real phone (offline test).
 - NOT RUN yet: Preview and Send all unsent (need the owner in the Admin Panel; Test Email Override routes all 6 to the owner).
+- Owner ran Preview + Send all unsent (TM006): PASS. Delivery Log has 7 TEST_SENT rows (one single send, then all 6), every one redirected to the owner's own address by Test Email Override; "production status unchanged" (nothing marked SENT). Owner replaced test recipient 1 with a real member name/address for the test; she received nothing because of the override.
