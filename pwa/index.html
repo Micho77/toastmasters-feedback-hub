@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#183153">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="description" content="Anonymous offline-first Toastmasters feedback">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+  <title>Toastmasters Feedback Hub</title>
+</head>
+<body>
+  <main class="shell">
+    <header class="header">
+      <div class="brand-mark" aria-hidden="true">T</div>
+      <div class="header-text">
+        <h1 data-i18n="appTitle">Toastmasters Feedback</h1>
+        <p id="meeting-label" class="muted">Loading meeting…</p>
+      </div>
+      <label class="language">
+        <span class="sr-only" data-i18n="languageLabel">Language</span>
+        <select id="language" aria-label="Language">
+          <option value="en">EN</option>
+          <option value="nl">NL</option>
+        </select>
+      </label>
+    </header>
+
+    <section id="status-card" class="status-card" aria-live="polite">
+      <span id="connection-dot" class="dot"></span>
+      <span id="connection-text">Checking connection…</span>
+      <span id="queue-count" class="queue-count"></span>
+    </section>
+
+    <section id="meeting-banner" class="notice-banner" style="display:none" role="alert"></section>
+
+    <form id="feedback-form" class="panel" novalidate>
+      <label for="recipient" data-i18n="recipient">Who are you giving feedback to?</label>
+      <select id="recipient" required>
+        <option value="" data-i18n="chooseRecipient">Choose a person…</option>
+      </select>
+
+      <label for="kind" data-i18n="feedbackType">Feedback type</label>
+      <select id="kind" required>
+        <option value="Speech" data-i18n="speech">Speech</option>
+        <option value="Evaluation" data-i18n="evaluation">Evaluation</option>
+        <option value="Meeting Role" data-i18n="meetingRole">Meeting Role</option>
+      </select>
+
+      <label for="top1" data-i18n="top1">TOP 1 — What did they do well?</label>
+      <textarea id="top1" maxlength="1500" rows="3" required></textarea>
+      <div class="char-hint" id="top1-hint"></div>
+
+      <label for="tip" data-i18n="tip">TIP — What could they improve?</label>
+      <textarea id="tip" maxlength="1500" rows="3" required></textarea>
+      <div class="char-hint" id="tip-hint"></div>
+
+      <label for="top2" data-i18n="top2">TOP 2 — Another positive observation?</label>
+      <textarea id="top2" maxlength="1500" rows="3" required></textarea>
+      <div class="char-hint" id="top2-hint"></div>
+
+      <p class="privacy-note" data-i18n="privacy">
+        No login, name, email or phone number is collected. Standard hosting and Google server logs may briefly process connection metadata, and your writing style could identify you.
+      </p>
+
+      <button id="submit-button" type="submit" class="primary" data-i18n="submit">Submit feedback</button>
+      <p id="form-message" class="form-message" role="status" aria-live="polite"></p>
+    </form>
+
+    <section class="panel queue-panel">
+      <div class="queue-heading">
+        <h2 data-i18n="savedFeedback">Your submissions</h2>
+        <button id="sync-button" type="button" class="secondary" data-i18n="sync">Sync now</button>
+      </div>
+      <p id="queue-help" class="muted" data-i18n="queueHelp">
+        Saved on this phone first and uploaded automatically when internet returns.
+      </p>
+      <ul id="queue-list" class="queue-list"></ul>
+    </section>
+
+    <footer data-i18n="footer">
+      Please do not include confidential or sensitive personal information.
+    </footer>
+  </main>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

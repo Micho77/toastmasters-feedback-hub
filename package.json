@@ -1,0 +1,9 @@
+{
+  "name": "toastmasters-feedback-hub",
+  "version": "1.1.1",
+  "private": true,
+  "description": "Zero-cost, offline-first, anonymous Toastmasters feedback PWA + Google Sheets/Apps Script backend",
+  "scripts": {
+    "test": "node tests/run-tests.mjs"
+  }
+}

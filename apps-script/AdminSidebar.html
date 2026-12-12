@@ -1,0 +1,771 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <base target="_top">
+  <style>
+    :root {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #172334;
+      background: #f5f7fb;
+      font-size: 13px;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 12px; }
+    h2 { font-size: 15px; margin: 0 0 8px; color: #183153; }
+    h3 { font-size: 13px; margin: 0 0 6px; color: #183153; }
+    .card {
+      background: #fff; border: 1px solid #dde4ee; border-radius: 10px;
+      padding: 12px; margin-bottom: 10px;
+    }
+    .row { display: flex; gap: 6px; align-items: center; }
+    .row-between { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .stack { display: flex; flex-direction: column; gap: 6px; }
+    label { display: block; font-size: 11px; font-weight: 650; color: #475569; margin: 6px 0 2px; }
+    input, select {
+      width: 100%; padding: 7px 8px; border: 1px solid #cbd5e1;
+      border-radius: 7px; font: inherit; background: #fff;
+    }
+    button { font: inherit; font-weight: 650; border: 0; border-radius: 7px; padding: 7px 10px; cursor: pointer; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: #183153; color: #fff; }
+    .btn-secondary { background: #e8eef6; color: #183153; }
+    .btn-sm { padding: 4px 8px; font-size: 11px; }
+    .badge { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+    .b-open { background: #dcfce7; color: #166534; }
+    .b-closed { background: #e2e8f0; color: #334155; }
+    .b-sent { background: #dcfce7; color: #166534; }
+    .b-err { background: #fee2e2; color: #991b1b; }
+    .b-wait { background: #fef3c7; color: #92400e; }
+    .b-test { background: #e0f2fe; color: #075985; }
+    .banner { padding: 8px 10px; border-radius: 8px; font-size: 12px; margin-bottom: 10px; }
+    .banner-warn { background: #fff3cd; border: 1px solid #f0ad4e; color: #664d03; }
+    .banner-err { background: #fee2e2; border: 1px solid #fca5a5; color: #991b1b; }
+    .banner-ok { background: #dcfce7; border: 1px solid #86efac; color: #166534; }
+    .muted { color: #64748b; font-size: 11px; }
+    .qr-box { text-align: center; padding: 8px; background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; margin-top: 8px; }
+    .qr-box svg { max-width: 196px; width: 100%; height: auto; display: block; margin: 0 auto; }
+    .url-box {
+      font-family: ui-monospace, monospace; font-size: 11px; word-break: break-all;
+      background: #f8fafc; border: 1px solid #e2e8f0; padding: 6px; border-radius: 6px; margin-top: 6px;
+    }
+    .rec-item { border-top: 1px solid #eef2f6; padding: 8px 0; }
+    .rec-item:first-child { border-top: 0; padding-top: 0; }
+    details summary { cursor: pointer; font-weight: 650; color: #183153; padding: 2px 0; }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55);
+      display: none; align-items: center; justify-content: center; padding: 10px; z-index: 20;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: #fff; border-radius: 10px; width: 100%; max-height: 88vh;
+      overflow: auto; padding: 12px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+    }
+    .preview-frame { border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px; margin: 8px 0; background: #fafcff; }
+    .chk-row { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; }
+    .chk-row input { width: auto; }
+  </style>
+</head>
+<body>
+  <div id="toast" class="banner" style="display:none"></div>
+  <div id="test-mode-banner" class="banner banner-warn" style="display:none"></div>
+
+  <div class="card">
+    <div class="row-between">
+      <h2>Meeting</h2>
+      <button type="button" class="btn-secondary btn-sm" id="btn-refresh">Refresh</button>
+    </div>
+    <div class="row" style="margin-top:4px">
+      <select id="meeting-select" aria-label="Active meeting"></select>
+      <span id="meeting-status-badge" class="badge b-closed">—</span>
+    </div>
+    <div class="row-between" style="margin-top:8px">
+      <span id="meeting-stats" class="muted">Loading…</span>
+      <button type="button" class="btn-secondary btn-sm" id="btn-toggle-status" disabled>Close</button>
+    </div>
+
+    <details style="margin-top:10px" id="new-meeting-details">
+      <summary>+ New meeting</summary>
+      <div class="stack" style="margin-top:6px">
+        <label for="nm-id">Meeting ID (e.g. 2027-01-14)</label>
+        <input id="nm-id" placeholder="2027-01-14">
+        <label for="nm-date">Display date</label>
+        <input id="nm-date" type="date">
+        <label for="nm-title">Title</label>
+        <input id="nm-title" value="Toastmasters Meeting">
+        <label class="chk-row">
+          <input id="nm-clone" type="checkbox" checked>
+          <span>Copy active recipients from current meeting</span>
+        </label>
+        <button type="button" class="btn-primary" id="btn-create-meeting">Create meeting</button>
+      </div>
+    </details>
+  </div>
+
+  <div class="card" id="qr-card" style="display:none">
+    <h3>Meeting QR Code (Local / Private)</h3>
+    <div id="qr-missing-url" class="muted" style="display:none">
+      Set <b>PWA Base URL</b> under Settings below to generate the QR code.
+    </div>
+    <div id="qr-ready" style="display:none">
+      <div id="qr-svg-wrap" class="qr-box"></div>
+      <div id="qr-url" class="url-box"></div>
+      <div class="row" style="margin-top:8px">
+        <button type="button" class="btn-secondary btn-sm" id="btn-copy-url">Copy link</button>
+        <button type="button" class="btn-secondary btn-sm" id="btn-dl-svg">SVG</button>
+        <button type="button" class="btn-secondary btn-sm" id="btn-dl-png">PNG</button>
+      </div>
+      <p class="muted" style="margin:6px 0 0">
+        Generated locally in your browser — the meeting key is never sent to a third-party QR site.
+      </p>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row-between">
+      <h2>Recipients &amp; Reports</h2>
+      <span id="quota-badge" class="muted">Quota: —</span>
+    </div>
+
+    <div class="row" style="margin:6px 0 10px">
+      <button type="button" class="btn-primary btn-sm" id="btn-send-all" disabled>Send all unsent</button>
+      <button type="button" class="btn-secondary btn-sm" id="btn-retry-failed" disabled>Retry failed</button>
+    </div>
+
+    <div id="recipients-list" class="muted">No meeting selected.</div>
+
+    <details style="margin-top:10px" id="add-rec-details">
+      <summary>+ Add recipient</summary>
+      <div class="stack" style="margin-top:6px">
+        <label for="ar-name">Name</label>
+        <input id="ar-name" placeholder="Jane Doe">
+        <label for="ar-email">Email</label>
+        <input id="ar-email" type="email" placeholder="jane@example.com">
+        <label for="ar-role">Role</label>
+        <select id="ar-role">
+          <option value="Speaker">Speaker</option>
+          <option value="Evaluator">Evaluator</option>
+          <option value="Meeting Role">Meeting Role</option>
+        </select>
+        <button type="button" class="btn-primary" id="btn-add-rec">Add recipient</button>
+      </div>
+    </details>
+    <p class="muted" style="margin:8px 0 0">Edit or deactivate recipients anytime in the <b>Recipients</b> tab.</p>
+  </div>
+
+  <div class="card">
+    <details id="settings-details">
+      <summary>Settings &amp; Safety Controls</summary>
+      <div class="stack" style="margin-top:6px">
+        <label for="set-pwa-url">PWA Base URL (https://…)</label>
+        <input id="set-pwa-url" placeholder="https://your-club.github.io/toastmasters-feedback-hub/">
+        <label for="set-lang">Email Report Language</label>
+        <select id="set-lang">
+          <option value="bilingual">Bilingual (EN + NL)</option>
+          <option value="en">English only</option>
+          <option value="nl">Dutch only (Nederlands)</option>
+        </select>
+        <label for="set-committee">Committee Emails Allowlist (optional, comma-separated)</label>
+        <input id="set-committee" placeholder="Leave blank to allow all Sheet editors">
+        <label for="set-test-email">Test Email Override (redirects ALL sends here)</label>
+        <input id="set-test-email" type="email" placeholder="Leave blank for real recipients">
+        <label class="chk-row">
+          <input id="set-dry-run" type="checkbox">
+          <span>Dry Run mode (log only, send zero emails)</span>
+        </label>
+        <label for="set-retention">Retention Days (for manual purge)</label>
+        <input id="set-retention" type="number" min="1" max="3650" value="365">
+        <button type="button" class="btn-primary" id="btn-save-settings">Save settings</button>
+      </div>
+    </details>
+  </div>
+
+  <p id="admin-footer" class="muted" style="text-align:center"></p>
+
+  <div id="preview-modal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div class="row-between">
+        <h3 id="preview-title">Report Preview</h3>
+        <button type="button" class="btn-secondary btn-sm" id="btn-close-preview">Close</button>
+      </div>
+      <div id="preview-meta" class="muted"></div>
+      <div id="preview-html" class="preview-frame"></div>
+      <div class="row-between">
+        <button type="button" class="btn-secondary btn-sm" id="btn-close-preview-2">Close</button>
+        <button type="button" class="btn-primary btn-sm" id="btn-send-from-preview">Send this report</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Local ISO/IEC 18004 QR Code Encoder (Byte Mode, ECC Level M, v1..v10, max 213 bytes)
+    const QR_SPECS_M = [
+      null,
+      [1,  16, 10, 1, 16, 0,  0, []],
+      [2,  28, 16, 1, 28, 0,  0, [6, 18]],
+      [3,  44, 26, 1, 44, 0,  0, [6, 22]],
+      [4,  64, 18, 2, 32, 0,  0, [6, 26]],
+      [5,  86, 24, 2, 43, 0,  0, [6, 30]],
+      [6, 108, 16, 4, 27, 0,  0, [6, 34]],
+      [7, 124, 18, 4, 31, 0,  0, [6, 22, 38]],
+      [8, 154, 22, 2, 38, 2, 39, [6, 24, 42]],
+      [9, 182, 22, 3, 36, 2, 37, [6, 26, 46]],
+      [10,216, 26, 4, 43, 1, 44, [6, 28, 50]]
+    ];
+    const GF_EXP = new Uint8Array(512);
+    const GF_LOG = new Uint8Array(256);
+    (function initGf() {
+      let x = 1;
+      for (let i = 0; i < 255; i++) {
+        GF_EXP[i] = x; GF_LOG[x] = i;
+        x <<= 1; if (x & 0x100) x ^= 0x11d;
+      }
+      for (let i = 255; i < 512; i++) GF_EXP[i] = GF_EXP[i - 255];
+    })();
+    function gfMul(a, b) { return (a === 0 || b === 0) ? 0 : GF_EXP[GF_LOG[a] + GF_LOG[b]]; }
+    function rsEncode(data, ecLen) {
+      let g = [1];
+      for (let i = 0; i < ecLen; i++) {
+        const ng = new Array(g.length + 1).fill(0);
+        const root = GF_EXP[i];
+        for (let j = 0; j < g.length; j++) {
+          ng[j] ^= g[j];
+          ng[j + 1] ^= gfMul(g[j], root);
+        }
+        g = ng;
+      }
+      const rem = new Array(ecLen).fill(0);
+      for (const b of data) {
+        const factor = b ^ rem[0];
+        rem.shift(); rem.push(0);
+        if (factor !== 0) {
+          for (let i = 0; i < ecLen; i++) rem[i] ^= gfMul(g[i + 1], factor);
+        }
+      }
+      return rem;
+    }
+    function bchFormat(ecBits, mask) {
+      const data = (ecBits << 3) | mask;
+      let rem = data << 10;
+      for (let i = 14; i >= 10; i--) if (rem & (1 << i)) rem ^= 0x537 << (i - 10);
+      return ((data << 10) | rem) ^ 0x5412;
+    }
+    function bchVersion(ver) {
+      let rem = ver << 12;
+      for (let i = 17; i >= 12; i--) if (rem & (1 << i)) rem ^= 0x1f25 << (i - 12);
+      return (ver << 12) | rem;
+    }
+    function encodeQrMatrix(text) {
+      const raw = Array.from(new TextEncoder().encode(text));
+      const n = raw.length;
+      let spec = null;
+      for (let v = 1; v <= 10; v++) {
+        const s = QR_SPECS_M[v];
+        if (4 + (v <= 9 ? 8 : 16) + n * 8 <= s[1] * 8) { spec = s; break; }
+      }
+      if (!spec) throw new Error("URL too long for QR code (max 213 bytes).");
+      const [ver, totalData, ecLen, g1B, g1D, g2B, g2D, align] = spec;
+      const size = 17 + 4 * ver;
+      const bits = [];
+      const push = (val, len) => { for (let i = len - 1; i >= 0; i--) bits.push((val >> i) & 1); };
+      push(0b0100, 4);
+      push(n, ver <= 9 ? 8 : 16);
+      for (const b of raw) push(b, 8);
+      push(0, Math.min(4, totalData * 8 - bits.length));
+      while (bits.length % 8 !== 0) bits.push(0);
+      const cw = [];
+      for (let i = 0; i < bits.length; i += 8) {
+        let v = 0; for (let j = 0; j < 8; j++) v = (v << 1) | bits[i + j]; cw.push(v);
+      }
+      const pad = [0xEC, 0x11];
+      for (let pi = 0; cw.length < totalData; pi++) cw.push(pad[pi % 2]);
+
+      const blocks = [], ecs = [];
+      let idx = 0;
+      for (let i = 0; i < g1B; i++) { const b = cw.slice(idx, idx + g1D); idx += g1D; blocks.push(b); ecs.push(rsEncode(b, ecLen)); }
+      for (let i = 0; i < g2B; i++) { const b = cw.slice(idx, idx + g2D); idx += g2D; blocks.push(b); ecs.push(rsEncode(b, ecLen)); }
+
+      const interleaved = [];
+      const maxD = Math.max(...blocks.map(b => b.length));
+      for (let i = 0; i < maxD; i++) for (const b of blocks) if (i < b.length) interleaved.push(b[i]);
+      for (let i = 0; i < ecLen; i++) for (const e of ecs) interleaved.push(e[i]);
+
+      const mat = Array.from({ length: size }, () => new Uint8Array(size));
+      const fn = Array.from({ length: size }, () => new Uint8Array(size));
+      const setFn = (r, c, val) => { mat[r][c] = val ? 1 : 0; fn[r][c] = 1; };
+      const finder = (r0, c0) => {
+        for (let dr = -1; dr <= 7; dr++) for (let dc = -1; dc <= 7; dc++) {
+          const r = r0 + dr, c = c0 + dc;
+          if (r >= 0 && r < size && c >= 0 && c < size) {
+            const inner = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6;
+            const dark = inner && (dr === 0 || dr === 6 || dc === 0 || dc === 6 || (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4));
+            setFn(r, c, dark);
+          }
+        }
+      };
+      finder(0, 0); finder(0, size - 7); finder(size - 7, 0);
+      for (let i = 8; i < size - 8; i++) { setFn(6, i, i % 2 === 0); setFn(i, 6, i % 2 === 0); }
+      if (align.length) {
+        const last = align.length - 1;
+        for (let ri = 0; ri < align.length; ri++) for (let ci = 0; ci < align.length; ci++) {
+          if ((ri === 0 && ci === 0) || (ri === 0 && ci === last) || (ri === last && ci === 0)) continue;
+          const r0 = align[ri], c0 = align[ci];
+          for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) {
+            setFn(r0 + dr, c0 + dc, Math.max(Math.abs(dr), Math.abs(dc)) !== 1);
+          }
+        }
+      }
+      setFn(size - 8, 8, 1);
+      for (let i = 0; i < 9; i++) if (i !== 6) { fn[8][i] = 1; fn[i][8] = 1; }
+      for (let i = 0; i < 8; i++) fn[8][size - 1 - i] = 1;
+      for (let i = 0; i < 7; i++) fn[size - 1 - i][8] = 1;
+      if (ver >= 7) {
+        const vb = bchVersion(ver);
+        for (let i = 0; i < 18; i++) {
+          const bit = (vb >> i) & 1, a = size - 11 + (i % 3), b = Math.floor(i / 3);
+          setFn(a, b, bit); setFn(b, a, bit);
+        }
+      }
+      const dataBits = [];
+      for (const byte of interleaved) for (let i = 7; i >= 0; i--) dataBits.push((byte >> i) & 1);
+      let bi = 0, up = true;
+      for (let col = size - 1; col > 0; col -= 2) {
+        if (col === 6) col--;
+        for (let i = 0; i < size; i++) {
+          const r = up ? (size - 1 - i) : i;
+          for (const dc of [0, -1]) {
+            const c = col + dc;
+            if (!fn[r][c]) mat[r][c] = bi < dataBits.length ? dataBits[bi++] : 0;
+          }
+        }
+        up = !up;
+      }
+      const maskCond = (m, r, c) => [
+        (r + c) % 2 === 0, r % 2 === 0, c % 3 === 0, (r + c) % 3 === 0,
+        (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0,
+        ((r * c) % 2) + ((r * c) % 3) === 0,
+        (((r * c) % 2) + ((r * c) % 3)) % 2 === 0,
+        (((r + c) % 2) + ((r * c) % 3)) % 2 === 0
+      ][m];
+      const coords1 = [[8,0],[8,1],[8,2],[8,3],[8,4],[8,5],[8,7],[8,8],[7,8],[5,8],[4,8],[3,8],[2,8],[1,8],[0,8]];
+      const coords2 = [
+        [size-1,8],[size-2,8],[size-3,8],[size-4,8],[size-5,8],[size-6,8],[size-7,8],
+        [8,size-8],[8,size-7],[8,size-6],[8,size-5],[8,size-4],[8,size-3],[8,size-2],[8,size-1]
+      ];
+      const penalty = g => {
+        let p = 0, dark = 0;
+        for (let r = 0; r < size; r++) {
+          let run = 1;
+          for (let c = 0; c < size; c++) {
+            dark += g[r][c];
+            if (c > 0) {
+              if (g[r][c] === g[r][c - 1]) { run++; if (run === 5) p += 3; else if (run > 5) p++; }
+              else run = 1;
+            }
+          }
+        }
+        for (let c = 0; c < size; c++) {
+          let run = 1;
+          for (let r = 1; r < size; r++) {
+            if (g[r][c] === g[r - 1][c]) { run++; if (run === 5) p += 3; else if (run > 5) p++; }
+            else run = 1;
+          }
+        }
+        for (let r = 0; r < size - 1; r++) for (let c = 0; c < size - 1; c++) {
+          const v = g[r][c];
+          if (v === g[r][c + 1] && v === g[r + 1][c] && v === g[r + 1][c + 1]) p += 3;
+        }
+        const matchPat = arr => {
+          let m = 0;
+          for (let i = 0; i <= arr.length - 11; i++) {
+            const s = arr.slice(i, i + 11).join("");
+            if (s === "10111010000" || s === "00001011101") m += 40;
+          }
+          return m;
+        };
+        for (let r = 0; r < size; r++) p += matchPat(Array.from(g[r]));
+        for (let c = 0; c < size; c++) p += matchPat(g.map(row => row[c]));
+        p += Math.floor(Math.abs((dark * 100) / (size * size) - 50) / 5) * 10;
+        return p;
+      };
+      let best = null, bestPen = Infinity;
+      for (let m = 0; m < 8; m++) {
+        const g = mat.map(row => Uint8Array.from(row));
+        for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) {
+          if (!fn[r][c] && maskCond(m, r, c)) g[r][c] ^= 1;
+        }
+        const fb = bchFormat(0, m);
+        for (let i = 0; i < 15; i++) {
+          const bit = (fb >> (14 - i)) & 1;
+          g[coords1[i][0]][coords1[i][1]] = bit;
+          g[coords2[i][0]][coords2[i][1]] = bit;
+        }
+        const pen = penalty(g);
+        if (pen < bestPen) { bestPen = pen; best = g; }
+      }
+      return best;
+    }
+
+    function qrMatrixToSvg(matrix, quiet = 4) {
+      const sz = matrix.length;
+      const dim = sz + quiet * 2;
+      let path = "";
+      for (let r = 0; r < sz; r++) {
+        for (let c = 0; c < sz; c++) {
+          if (matrix[r][c]) path += `M${c + quiet},${r + quiet}h1v1h-1z`;
+        }
+      }
+      // Explicit width/height ensures reliable canvas PNG rasterization in Safari and Firefox.
+      return `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 ${dim} ${dim}" shape-rendering="crispEdges">` +
+        `<rect width="${dim}" height="${dim}" fill="#ffffff"/>` +
+        `<path d="${path}" fill="#172334"/></svg>`;
+    }
+
+    const $ = id => document.getElementById(id);
+    let state = null, currentQrSvg = "", currentQrUrl = "", previewRecipientId = "";
+
+    function localDateIso() {
+      const d = new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
+
+    function showToast(msg, kind = "ok") {
+      const el = $("toast");
+      el.textContent = msg;
+      el.className = "banner " + (kind === "err" ? "banner-err" : kind === "warn" ? "banner-warn" : "banner-ok");
+      el.style.display = "block";
+    }
+    function hideToast() { $("toast").style.display = "none"; }
+
+    function runServer(fnName, ...args) {
+      return new Promise((resolve, reject) => {
+        google.script.run
+          .withSuccessHandler(res => {
+            if (!res) reject(new Error("Empty server response (check Apps Script Executions log)."));
+            else resolve(res);
+          })
+          .withFailureHandler(err => reject(new Error(err && err.message ? err.message : String(err))))
+          [fnName](...args);
+      });
+    }
+
+    async function withBusy(btn, fn) {
+      if (btn) btn.disabled = true;
+      try { return await fn(); }
+      finally { if (btn && btn.isConnected) btn.disabled = false; }
+    }
+
+    function esc(s) {
+      return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[c]));
+    }
+
+    function render(dashboard) {
+      state = dashboard;
+      const s = dashboard.settings || {};
+      const dryRun = String(s["Dry Run"] || "").toUpperCase() === "TRUE";
+      const testEmail = (s["Test Email Override"] || "").trim();
+      const banner = $("test-mode-banner");
+      if (dryRun) {
+        banner.textContent = "DRY RUN MODE ACTIVE: Reports will be logged only; zero emails will be sent.";
+        banner.style.display = "block";
+      } else if (testEmail) {
+        banner.textContent = "TEST OVERRIDE ACTIVE: All emails redirect to " + testEmail + " (real recipients are untouched).";
+        banner.style.display = "block";
+      } else {
+        banner.style.display = "none";
+      }
+
+      $("set-pwa-url").value = s["PWA Base URL"] || "";
+      $("set-lang").value = s["Email Language"] || "bilingual";
+      $("set-committee").value = s["Committee Emails"] || "";
+      $("set-test-email").value = testEmail;
+      $("set-dry-run").checked = dryRun;
+      $("set-retention").value = s["Retention Days"] || "365";
+
+      $("quota-badge").textContent = dashboard.quotaRemaining >= 0
+        ? "Email quota: " + dashboard.quotaRemaining + "/day"
+        : "Email quota: check auth";
+      $("admin-footer").textContent = "Signed in as: " + (dashboard.adminEmail || "editor");
+
+      const sel = $("meeting-select");
+      sel.innerHTML = "";
+      if (!dashboard.meetings.length) {
+        sel.innerHTML = '<option value="">No meetings yet</option>';
+        $("meeting-status-badge").textContent = "—";
+        $("meeting-status-badge").className = "badge b-closed";
+        $("meeting-stats").textContent = "Create your first meeting below.";
+        $("btn-toggle-status").disabled = true;
+        $("qr-card").style.display = "none";
+        $("recipients-list").textContent = "Create a meeting first.";
+        $("btn-send-all").disabled = true;
+        $("btn-retry-failed").disabled = true;
+        return;
+      }
+
+      dashboard.meetings.forEach(m => {
+        const opt = document.createElement("option");
+        opt.value = m.id;
+        opt.textContent = m.id + (m.title ? " — " + m.title : "");
+        if (dashboard.selectedMeeting && m.id === dashboard.selectedMeeting.id) opt.selected = true;
+        sel.appendChild(opt);
+      });
+
+      const m = dashboard.selectedMeeting;
+      const isOpen = m.status === "OPEN";
+      $("meeting-status-badge").textContent = m.status;
+      $("meeting-status-badge").className = "badge " + (isOpen ? "b-open" : "b-closed");
+      $("btn-toggle-status").disabled = false;
+      $("btn-toggle-status").textContent = isOpen ? "Close collection" : "Reopen";
+      $("meeting-stats").textContent =
+        dashboard.totalResponses + " synced response(s) · " + dashboard.recipients.filter(r => r.active).length + " active recipient(s)";
+
+      $("qr-card").style.display = "block";
+      const baseUrl = (s["PWA Base URL"] || "").trim();
+      if (!baseUrl) {
+        $("qr-missing-url").style.display = "block";
+        $("qr-ready").style.display = "none";
+      } else {
+        $("qr-missing-url").style.display = "none";
+        $("qr-ready").style.display = "block";
+        const sep = baseUrl.includes("?") ? "&" : "?";
+        currentQrUrl = baseUrl + sep + "meeting=" + encodeURIComponent(m.id) + "&key=" + encodeURIComponent(m.publicKey);
+        $("qr-url").textContent = currentQrUrl;
+        try {
+          currentQrSvg = qrMatrixToSvg(encodeQrMatrix(currentQrUrl));
+          $("qr-svg-wrap").innerHTML = currentQrSvg;
+        } catch (qrErr) {
+          currentQrSvg = "";
+          $("qr-svg-wrap").textContent = qrErr.message;
+        }
+      }
+
+      const list = $("recipients-list");
+      list.innerHTML = "";
+      let unsentCount = 0, failedCount = 0;
+
+      if (!dashboard.recipients.length) {
+        list.textContent = "No recipients yet. Add speakers/evaluators below.";
+      } else {
+        dashboard.recipients.forEach(r => {
+          const blockedLive = (r.deliveryStatus === "SENT" || r.deliveryStatus === "SENDING") && !testEmail && !dryRun;
+          if (r.active && r.responseCount > 0 && r.deliveryStatus !== "SENT" && r.deliveryStatus !== "SENDING") unsentCount++;
+          if (r.active && r.responseCount > 0 && r.deliveryStatus === "ERROR") failedCount++;
+
+          const row = document.createElement("div");
+          row.className = "rec-item";
+          const statusClass = r.deliveryStatus === "SENT" ? "b-sent"
+            : (r.deliveryStatus === "ERROR" || r.deliveryStatus === "TEST_ERROR") ? "b-err"
+            : (r.deliveryStatus === "TEST_SENT" || r.deliveryStatus === "DRY_RUN") ? "b-test"
+            : "b-wait";
+          const statusText = r.responseCount === 0
+            ? "No feedback"
+            : (r.deliveryStatus === "SENDING" ? "In progress (check log)" : r.deliveryStatus);
+
+          row.innerHTML =
+            `<div class="row-between">` +
+              `<div><strong>${esc(r.name)}</strong> <span class="muted">(${esc(r.role)}${r.active ? "" : ", inactive"})</span></div>` +
+              `<span class="badge ${statusClass}">${esc(statusText)}</span>` +
+            `</div>` +
+            `<div class="row-between" style="margin-top:4px">` +
+              `<span class="muted">${r.responseCount} item(s) · ${esc(r.email || "NO EMAIL")}</span>` +
+              `<div class="row">` +
+                `<button type="button" class="btn-secondary btn-sm" data-preview="${esc(r.id)}">Preview</button>` +
+                `<button type="button" class="btn-primary btn-sm" data-send="${esc(r.id)}" ${(!r.active || r.responseCount === 0 || blockedLive) ? "disabled" : ""}>${r.deliveryStatus === "ERROR" ? "Retry" : "Send"}</button>` +
+              `</div>` +
+            `</div>` +
+            (r.deliveryDetails ? `<div class="muted" style="margin-top:2px">${esc(r.deliveryDetails)}</div>` : "");
+          list.appendChild(row);
+        });
+      }
+
+      $("btn-send-all").disabled = !(unsentCount > 0 || ((testEmail || dryRun) && dashboard.totalResponses > 0));
+      $("btn-retry-failed").disabled = failedCount === 0;
+    }
+
+    async function loadDashboard(meetingId, btn) {
+      hideToast();
+      try {
+        render(await withBusy(btn, () => runServer("getAdminDashboard", meetingId || "")));
+      } catch (err) {
+        showToast(err.message, "err");
+      }
+    }
+
+    $("btn-refresh").addEventListener("click", () => loadDashboard(state && state.selectedMeeting ? state.selectedMeeting.id : "", $("btn-refresh")));
+    $("meeting-select").addEventListener("change", e => loadDashboard(e.target.value));
+
+    $("btn-toggle-status").addEventListener("click", async () => {
+      if (!state || !state.selectedMeeting) return;
+      const next = state.selectedMeeting.status === "OPEN" ? "CLOSED" : "OPEN";
+      try {
+        render(await withBusy($("btn-toggle-status"), () => runServer("setMeetingStatusAdmin", state.selectedMeeting.id, next)));
+        showToast("Meeting status updated to " + next + ".");
+      } catch (err) { showToast(err.message, "err"); }
+    });
+
+    $("nm-date").addEventListener("change", () => {
+      if (!$("nm-id").dataset.edited) $("nm-id").value = $("nm-date").value;
+    });
+    $("nm-id").addEventListener("input", () => { $("nm-id").dataset.edited = "1"; });
+
+    $("btn-create-meeting").addEventListener("click", async () => {
+      const id = $("nm-id").value.trim();
+      const date = $("nm-date").value;
+      const title = $("nm-title").value.trim();
+      const cloneFrom = $("nm-clone").checked && state && state.selectedMeeting ? state.selectedMeeting.id : "";
+      if (!id) { showToast("Enter a Meeting ID.", "warn"); return; }
+      try {
+        render(await withBusy($("btn-create-meeting"), () => runServer("createMeetingAdmin", {
+          meetingId: id, date, title, cloneFromMeetingId: cloneFrom
+        })));
+        $("nm-id").value = localDateIso();
+        delete $("nm-id").dataset.edited;
+        $("new-meeting-details").open = false;
+        showToast("Meeting " + id + " created and activated.");
+      } catch (err) { showToast(err.message, "err"); }
+    });
+
+    $("btn-add-rec").addEventListener("click", async () => {
+      if (!state || !state.selectedMeeting) return;
+      try {
+        render(await withBusy($("btn-add-rec"), () => runServer("addRecipientAdmin", {
+          meetingId: state.selectedMeeting.id,
+          name: $("ar-name").value.trim(),
+          email: $("ar-email").value.trim(),
+          role: $("ar-role").value
+        })));
+        $("ar-name").value = "";
+        $("ar-email").value = "";
+        showToast("Recipient added.");
+      } catch (err) { showToast(err.message, "err"); }
+    });
+
+    $("btn-save-settings").addEventListener("click", async () => {
+      try {
+        render(await withBusy($("btn-save-settings"), () => runServer("saveSettingsAdmin", {
+          "PWA Base URL": $("set-pwa-url").value.trim(),
+          "Email Language": $("set-lang").value,
+          "Committee Emails": $("set-committee").value.trim(),
+          "Test Email Override": $("set-test-email").value.trim(),
+          "Dry Run": $("set-dry-run").checked ? "TRUE" : "FALSE",
+          "Retention Days": $("set-retention").value.trim()
+        })));
+        showToast("Settings saved.");
+      } catch (err) { showToast(err.message, "err"); }
+    });
+
+    $("recipients-list").addEventListener("click", async e => {
+      const pBtn = e.target.closest("[data-preview]");
+      if (pBtn) {
+        const rid = pBtn.dataset.preview;
+        try {
+          const prev = await withBusy(pBtn, () => runServer("previewRecipientReportAdmin", state.selectedMeeting.id, rid));
+          previewRecipientId = rid;
+          $("preview-title").textContent = "Preview: " + prev.recipientName;
+          $("preview-meta").textContent = "To: " + prev.recipientEmail + " · Subject: " + prev.subject;
+          $("preview-html").innerHTML = prev.html;
+          const rec = (state && state.recipients || []).find(x => x.id === rid);
+          const s = (state && state.settings) || {};
+          const testOrDry = Boolean((s["Test Email Override"] || "").trim() || String(s["Dry Run"] || "").toUpperCase() === "TRUE");
+          const blockedLive = rec && (rec.deliveryStatus === "SENT" || rec.deliveryStatus === "SENDING") && !testOrDry;
+          $("btn-send-from-preview").disabled = !rec || !rec.active || prev.count === 0 || blockedLive;
+          $("preview-modal").classList.add("open");
+        } catch (err) { showToast(err.message, "err"); }
+        return;
+      }
+      const sBtn = e.target.closest("[data-send]");
+      if (sBtn) await triggerSend("single", sBtn.dataset.send, sBtn);
+    });
+
+    $("btn-close-preview").addEventListener("click", () => $("preview-modal").classList.remove("open"));
+    $("btn-close-preview-2").addEventListener("click", () => $("preview-modal").classList.remove("open"));
+    $("btn-send-from-preview").addEventListener("click", async () => {
+      $("preview-modal").classList.remove("open");
+      if (previewRecipientId) await triggerSend("single", previewRecipientId);
+    });
+    $("btn-send-all").addEventListener("click", () => triggerSend("unsent", "", $("btn-send-all")));
+    $("btn-retry-failed").addEventListener("click", () => triggerSend("retry_failed", "", $("btn-retry-failed")));
+
+    async function triggerSend(mode, recipientId, btn) {
+      if (!state || !state.selectedMeeting) return;
+      const dryRun = String((state.settings || {})["Dry Run"] || "").toUpperCase() === "TRUE";
+      const testEmail = ((state.settings || {})["Test Email Override"] || "").trim();
+      const label = dryRun ? "DRY RUN" : testEmail ? "TEST OVERRIDE (" + testEmail + ")" : "LIVE EMAIL SEND";
+      if (!confirm(label + "\n\nProceed with '" + mode + "' for meeting " + state.selectedMeeting.id + "?")) return;
+      try {
+        const res = await withBusy(btn, () => runServer("sendReportsAdmin", {
+          meetingId: state.selectedMeeting.id, mode, recipientId: recipientId || ""
+        }));
+        render(res.dashboard);
+        showToast(
+          "Done — Sent: " + res.sent +
+          (res.testSent ? ", Test: " + res.testSent : "") +
+          (res.dryRun ? ", Dry-run: " + res.dryRun : "") +
+          ", Skipped: " + res.skipped + ", Failed: " + res.failed,
+          res.failed ? "warn" : "ok"
+        );
+      } catch (err) { showToast(err.message, "err"); }
+    }
+
+    async function copyTextSafe(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        try { await navigator.clipboard.writeText(text); return true; } catch (_e) {}
+      }
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand("copy"); } catch (_e) { ok = false; }
+      ta.remove();
+      return ok;
+    }
+
+    $("btn-copy-url").addEventListener("click", async () => {
+      if (!currentQrUrl) return;
+      const ok = await copyTextSafe(currentQrUrl);
+      showToast(ok ? "Meeting link copied." : "Select and copy the URL manually.", ok ? "ok" : "warn");
+    });
+    $("btn-dl-svg").addEventListener("click", () => {
+      if (!currentQrSvg || !state || !state.selectedMeeting) return;
+      triggerDownload(new Blob([currentQrSvg], { type: "image/svg+xml" }), "qr-" + state.selectedMeeting.id + ".svg");
+    });
+    $("btn-dl-png").addEventListener("click", () => {
+      if (!currentQrSvg || !state || !state.selectedMeeting) return;
+      const img = new Image();
+      const url = URL.createObjectURL(new Blob([currentQrSvg], { type: "image/svg+xml" }));
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 640; canvas.height = 640;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, 640, 640);
+        ctx.drawImage(img, 0, 0, 640, 640);
+        URL.revokeObjectURL(url);
+        canvas.toBlob(blob => {
+          if (blob) triggerDownload(blob, "qr-" + state.selectedMeeting.id + ".png");
+          else showToast("PNG export failed — use SVG instead.", "warn");
+        }, "image/png");
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); showToast("PNG export failed — use SVG instead.", "warn"); };
+      img.src = url;
+    });
+    function triggerDownload(blob, filename) {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = filename; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    }
+
+    const todayLocal = localDateIso();
+    $("nm-date").value = todayLocal;
+    $("nm-id").value = todayLocal;
+    $("nm-id").placeholder = todayLocal;
+    loadDashboard();
+  </script>
+</body>
+</html>
