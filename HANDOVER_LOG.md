@@ -34,3 +34,6 @@
 
 ## 2026-12-13 deploy (cards OidupAjC, PWEGpXoV, XgynQymX, UEDfM5kg, main b2444c4)
 - Backend first: public @9, admin @10; then PWA gh-pages da29ccc (cache v5). No live check (owner rule).
+
+## 2026-12-13 deploy (card pyFm3xH9, main a9c3079)
+- Portable app. Public @11, admin @12, PWA gh-pages 16a4a17. Owner: run Setup / Verify Tabs, fill Public Backend URL. No live check (owner rule).
