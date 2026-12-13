@@ -28,3 +28,6 @@
 ## 2026-12-12 deploy v1.3.0 (card v6lwlblB, main a219e0e)
 - Public web app deployment @5, admin deployment @6, PWA gh-pages 36a8c64 (cache v4).
 - No live check run: owner rule 12 Dec, no testing by default; Michael checks it himself.
+
+## 2026-12-13 deploy (card 4E37Of35, main 3ee9b77)
+- Admin page auto-refresh every 30 s. Public deployment @7, admin @8. No PWA change. No live check (owner rule).
