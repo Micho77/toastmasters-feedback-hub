@@ -144,13 +144,14 @@
   const $ = id => document.getElementById(id);
   const t = key => (STRINGS[lang] || STRINGS.en)[key] || key;
 
-  function getApiUrl() {
-    const raw = (window.TM_CONFIG && window.TM_CONFIG.apiUrl) || "";
-    return String(raw).trim();
-  }
-  function isApiConfigured() {
-    const url = getApiUrl();
-    return Boolean(url && !url.startsWith("PASTE_") && /^https?:\/\//i.test(url));
+  // A meeting link may name its own backend as a deployment id (?api=<id>), rebuilt into the /exec address.
+  // Must change together with EXEC_URL_RE in apps-script/Code.gs (the admin page puts that address's id in the link).
+  const API_ID_RE = /^[A-Za-z0-9_-]{20,}$/;
+  // Returns the meeting's own backend when its id is valid, else TM_CONFIG.apiUrl, else "" (not configured).
+  function getApiUrl(meetingApiId) {
+    if (meetingApiId && API_ID_RE.test(meetingApiId)) return "https://script.google.com/macros/s/" + meetingApiId + "/exec";
+    const url = String((window.TM_CONFIG && window.TM_CONFIG.apiUrl) || "").trim();
+    return (url && !url.startsWith("PASTE_") && /^https?:\/\//i.test(url)) ? url : "";
   }
   function generateUuid() {
     if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -413,11 +414,14 @@
     const urlMeeting = (params.get("meeting") || "").trim();
     const urlKey = (params.get("key") || "").trim();
     if (urlMeeting && urlKey) {
-      await putMeta("lastMeeting", { meetingId: urlMeeting, publicKey: urlKey });
-      return { meetingId: urlMeeting, publicKey: urlKey };
+      const urlApi = (params.get("api") || "").trim();
+      const api = API_ID_RE.test(urlApi) ? urlApi : "";
+      await putMeta("lastMeeting", { meetingId: urlMeeting, publicKey: urlKey, api });
+      await putMeta("api:" + urlMeeting, api);
+      return { meetingId: urlMeeting, publicKey: urlKey, api };
     }
     const saved = await getMeta("lastMeeting");
-    return (saved && saved.meetingId && saved.publicKey) ? saved : { meetingId: "", publicKey: "" };
+    return (saved && saved.meetingId && saved.publicKey) ? saved : { meetingId: "", publicKey: "", api: "" };
   }
 
   function populateRecipients(recipients) {
@@ -442,6 +446,7 @@
     const resolved = await resolveMeetingParams();
     activeMeetingId = resolved.meetingId;
     activePublicKey = resolved.publicKey;
+    const apiUrl = getApiUrl(resolved.api);
 
     if (!activeMeetingId || !activePublicKey) {
       meetingHeaderState = { mode: "key", text: "meetingError" };
@@ -449,7 +454,7 @@
       setFormEnabled(false);
       return;
     }
-    if (!isApiConfigured()) {
+    if (!apiUrl) {
       meetingHeaderState = { mode: "key", text: "configMissing" };
       renderMeetingHeader();
       setFormEnabled(false);
@@ -458,7 +463,7 @@
 
     loadedFromCache = false;
     try {
-      const url = getApiUrl() +
+      const url = apiUrl +
         "?action=config&meeting=" + encodeURIComponent(activeMeetingId) +
         "&key=" + encodeURIComponent(activePublicKey);
       const data = await fetchJson(url, { method: "GET" });
@@ -526,10 +531,10 @@
     await putSubmission(Object.assign({}, item, { status: "rejected", errorCode: errorCode || "REJECTED" }));
   }
 
-  async function verifyBatchViaGet(meetingId, publicKey, batch) {
+  async function verifyBatchViaGet(apiUrl, meetingId, publicKey, batch) {
     try {
       const ids = batch.map(it => it.submissionId).join(",");
-      const url = getApiUrl() +
+      const url = apiUrl +
         "?action=checkBatch&meeting=" + encodeURIComponent(meetingId) +
         "&key=" + encodeURIComponent(publicKey) +
         "&ids=" + encodeURIComponent(ids);
@@ -573,6 +578,8 @@
       for (const groupItems of groups.values()) {
         const meetingId = groupItems[0].meetingId;
         const publicKey = groupItems[0].publicKey;
+        const apiUrl = getApiUrl(await getMeta("api:" + meetingId));
+        if (!apiUrl) { hadTransientFailure = true; continue; }
 
         for (let i = 0; i < groupItems.length; i += BATCH_SIZE) {
           const chunk = groupItems.slice(i, i + BATCH_SIZE);
@@ -593,7 +600,7 @@
           };
 
           try {
-            const data = await fetchJson(getApiUrl(), {
+            const data = await fetchJson(apiUrl, {
               method: "POST",
               headers: { "Content-Type": "text/plain;charset=utf-8" },
               body: JSON.stringify(payload)
@@ -623,7 +630,7 @@
               }
             }
           } catch (_postErr) {
-            const check = await verifyBatchViaGet(meetingId, publicKey, chunk);
+            const check = await verifyBatchViaGet(apiUrl, meetingId, publicKey, chunk);
             syncedCount += check.confirmedCount;
             if (!check.allConfirmed) hadTransientFailure = true;
           }
@@ -657,7 +664,7 @@
   }
 
   async function syncPending() {
-    if (!db || !isApiConfigured()) {
+    if (!db) {
       updateConnection();
       return { offline: !navigator.onLine, synced: 0, rejected: 0, remaining: 0 };
     }
