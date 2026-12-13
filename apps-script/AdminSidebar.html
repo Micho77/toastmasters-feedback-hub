@@ -464,15 +464,12 @@
 
     <?!= include_("AdminStrings") ?>
     const $ = id => document.getElementById(id);
-    let state = null, currentQrSvg = "", currentQrUrl = "", previewRecipientId = "", editingMemberId = "";
+    let state = null, currentQrSvg = "", currentQrUrl = "", previewRecipientId = "", editingMemberId = "", inFlight = 0, callSeq = 0;
     const pickedMemberIds = new Set();
 
     function localDateIso() {
-      const d = new Date();
-      const y = d.getFullYear();
-      const m = String(d.getMonth() + 1).padStart(2, "0");
-      const day = String(d.getDate()).padStart(2, "0");
-      return `${y}-${m}-${day}`;
+      const d = new Date(), pad = n => String(n).padStart(2, "0");
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
     }
 
     function showToast(msg, kind = "ok") {
@@ -484,6 +481,7 @@
     function hideToast() { $("toast").style.display = "none"; }
 
     function runServer(fnName, ...args) {
+      inFlight++; callSeq++;
       return new Promise((resolve, reject) => {
         google.script.run
           .withSuccessHandler(res => {
@@ -492,7 +490,7 @@
           })
           .withFailureHandler(err => reject(new Error(err && err.message ? err.message : String(err))))
           [fnName](...args);
-      });
+      }).finally(() => { inFlight--; });
     }
 
     async function withBusy(btn, fn) {
@@ -509,16 +507,9 @@
 
     function deliveryText(r) {
       if (r.responseCount === 0) return t("noFeedback");
-      switch (r.deliveryStatus) {
-        case "SENT": return t("statusSent");
-        case "SENDING": return t("statusSending");
-        case "ERROR": return t("statusError");
-        case "NOT_SENT": return t("statusNotSent");
-        case "TEST_SENT": return t("statusTestSent");
-        case "TEST_ERROR": return t("statusTestError");
-        case "DRY_RUN": return t("statusDryRun");
-        default: return r.deliveryStatus;
-      }
+      const key = { SENT: "statusSent", SENDING: "statusSending", ERROR: "statusError", NOT_SENT: "statusNotSent",
+        TEST_SENT: "statusTestSent", TEST_ERROR: "statusTestError", DRY_RUN: "statusDryRun" }[r.deliveryStatus];
+      return key ? t(key) : r.deliveryStatus;
     }
 
     function modeSettings() {
@@ -534,15 +525,8 @@
       const s = dashboard.settings || {};
       const { dryRun, testEmail } = modeSettings();
       const banner = $("test-mode-banner");
-      if (dryRun) {
-        banner.textContent = t("bannerDryRun");
-        banner.style.display = "block";
-      } else if (testEmail) {
-        banner.textContent = t("bannerTest", { email: testEmail });
-        banner.style.display = "block";
-      } else {
-        banner.style.display = "none";
-      }
+      banner.textContent = dryRun ? t("bannerDryRun") : testEmail ? t("bannerTest", { email: testEmail }) : "";
+      banner.style.display = dryRun || testEmail ? "block" : "none";
 
       $("set-pwa-url").value = s["PWA Base URL"] || "";
       $("set-lang").value = s["Email Language"] || "bilingual";
@@ -910,8 +894,7 @@
       if (sBtn) await triggerSend("single", sBtn.dataset.send, sBtn);
     });
 
-    $("btn-close-preview").addEventListener("click", () => $("preview-modal").classList.remove("open"));
-    $("btn-close-preview-2").addEventListener("click", () => $("preview-modal").classList.remove("open"));
+    ["btn-close-preview", "btn-close-preview-2"].forEach(id => $(id).addEventListener("click", () => $("preview-modal").classList.remove("open")));
     $("btn-send-from-preview").addEventListener("click", async () => {
       $("preview-modal").classList.remove("open");
       if (previewRecipientId) await triggerSend("single", previewRecipientId);
@@ -994,6 +977,23 @@
     $("nm-id").placeholder = todayLocal;
     applyLanguage();
     loadDashboard();
+
+    // Every 30 s refresh the counts, but skip the tick while unsaved input exists (typing, picks, edits, changed settings: render would wipe it).
+    function userBusy() {
+      const a = document.activeElement, s = state.settings || {}, m = modeSettings();
+      return (a && a.matches("textarea, input:not([type=checkbox]):not([type=radio]):not([type=button])")) || pickedMemberIds.size > 0 || !!editingMemberId ||
+        ["gs-name", "gs-email", "mb-name", "mb-email"].some(id => $(id).value.trim()) || $("set-dry-run").checked !== m.dryRun || [["set-pwa-url", s["PWA Base URL"]],
+        ["set-lang", s["Email Language"] || "bilingual"], ["set-committee", s["Committee Emails"]], ["set-test-email", m.testEmail], ["set-retention", s["Retention Days"] || "365"]].some(([id, v]) => $(id).value !== String(v || ""));
+    }
+    setInterval(async () => {
+      if (document.visibilityState !== "visible" || inFlight || !state || !state.selectedMeeting || userBusy()) return;
+      const id = state.selectedMeeting.id, seq = callSeq + 1;
+      try {
+        const res = await runServer("getAdminDashboard", id);
+        // Drop the result if another call started meanwhile, the meeting changed or the admin began typing.
+        if (seq === callSeq && state.selectedMeeting && state.selectedMeeting.id === id && !userBusy()) render(res);
+      } catch (_e) { /* silent: the next tick tries again */ }
+    }, 30000);
   </script>
 </body>
 </html>

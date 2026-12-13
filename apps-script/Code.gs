@@ -441,7 +441,7 @@ function getAdminDashboard(requestedMeetingId) {
   if ((!activeId || !meetings.some(m => m.id === activeId)) && meetings.length) {
     activeId = meetings[meetings.length - 1].id;
   }
-  if (requestedMeetingId && meetings.some(m => m.id === activeId)) {
+  if (requestedMeetingId && meetings.some(m => m.id === activeId) && String(settings["Active meeting ID"] || "") !== activeId) {
     setSetting_("Active meeting ID", activeId);
     settings["Active meeting ID"] = activeId;
   }
