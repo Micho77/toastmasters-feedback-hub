@@ -190,7 +190,8 @@ function doGet(e) {
           code: "MEETING_CLOSED",
           error: "Feedback collection for this meeting is closed.",
           meetingId: meeting.id,
-          meetingLabel: buildMeetingLabel_(meeting)
+          meetingLabel: buildMeetingLabel_(meeting),
+          meetingDate: meeting.isoDate
         });
       }
       // Strictly never expose recipient Email on the public endpoint.
@@ -207,6 +208,7 @@ function doGet(e) {
         ok: true,
         meetingId: meeting.id,
         meetingLabel: buildMeetingLabel_(meeting),
+        meetingDate: meeting.isoDate,
         status: meeting.status,
         recipients
       };
@@ -342,7 +344,7 @@ function doPost(e) {
         const top1 = String((item && item.top1) || "").trim();
         const tip = String((item && item.tip) || "").trim();
         const top2 = String((item && item.top2) || "").trim();
-        if (!top1 || !tip || !top2) {
+        if (!top1 && !tip && !top2) {
           results.push({ submissionId: sid, status: "REJECTED", code: "MISSING_FIELDS" });
           return;
         }
@@ -1166,9 +1168,9 @@ function buildReportEmail_(person, items, meeting, emailLang, overrideBanner) {
       html += "<h3 style='color:#183153;border-bottom:1px solid #e2e8f0;padding-bottom:4px;margin:20px 0 10px'>" +
         escHtml_(copy.kinds[kind]) + " (" + groups[kind].length + ")</h3>";
       groups[kind].forEach((r, idx) => {
-        const top1Text = cleanForDisplay_(r["Top 1"]);
-        const tipText = cleanForDisplay_(r.Tip);
-        const top2Text = cleanForDisplay_(r["Top 2"]);
+        const top1Text = cleanForDisplay_(r["Top 1"]).trim() || "-";
+        const tipText = cleanForDisplay_(r.Tip).trim() || "-";
+        const top2Text = cleanForDisplay_(r["Top 2"]).trim() || "-";
         html += "<div style='border:1px solid #dbe3ec;border-radius:10px;padding:14px;margin:10px 0;background:#ffffff'>";
         html += "<div style='font-size:12px;color:#64748b;margin-bottom:8px'>#" + (idx + 1) + "</div>";
         html += "<p style='margin:0 0 10px'><strong>" + escHtml_(copy.top1) + "</strong><br>" + escHtmlWithBreaks_(top1Text) + "</p>";
@@ -1191,9 +1193,9 @@ function buildReportEmail_(person, items, meeting, emailLang, overrideBanner) {
       lines.push("--- " + copy.kinds[kind] + " (" + groups[kind].length + ") ---", "");
       groups[kind].forEach((r, idx) => {
         lines.push("#" + (idx + 1));
-        lines.push(copy.top1 + ":", cleanForDisplay_(r["Top 1"]).trim(), "");
-        lines.push(copy.tip + ":", cleanForDisplay_(r.Tip).trim(), "");
-        lines.push(copy.top2 + ":", cleanForDisplay_(r["Top 2"]).trim(), "");
+        lines.push(copy.top1 + ":", cleanForDisplay_(r["Top 1"]).trim() || "-", "");
+        lines.push(copy.tip + ":", cleanForDisplay_(r.Tip).trim() || "-", "");
+        lines.push(copy.top2 + ":", cleanForDisplay_(r["Top 2"]).trim() || "-", "");
       });
     });
   }
@@ -1369,6 +1371,7 @@ function getAllMeetings_() {
   return rows_(TAB.MEETINGS).map(r => ({
     id: normalizeId_(r["Meeting ID"]),
     date: formatDate_(r.Date),
+    isoDate: normalizeId_(r.Date),
     title: String(r.Title || "").trim(),
     publicKey: String(r["Public Key"] || "").trim(),
     status: String(r.Status || "OPEN").trim().toUpperCase()

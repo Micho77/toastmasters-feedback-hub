@@ -18,7 +18,7 @@
     <header class="header">
       <div class="brand-mark" aria-hidden="true">T</div>
       <div class="header-text">
-        <h1 data-i18n="appTitle">Toastmasters Feedback</h1>
+        <h1 id="app-title" data-i18n="appTitle">Toastmasters Feedback</h1>
         <p id="meeting-label" class="muted">Loading meeting…</p>
       </div>
       <label class="language">
@@ -45,15 +45,15 @@
       </select>
 
       <label for="top1" data-i18n="top1">TOP 1 — What did they do well?</label>
-      <textarea id="top1" maxlength="1500" rows="3" required></textarea>
+      <textarea id="top1" maxlength="1500" rows="3" enterkeyhint="next"></textarea>
       <div class="char-hint" id="top1-hint"></div>
 
       <label for="tip" data-i18n="tip">TIP — What could they improve?</label>
-      <textarea id="tip" maxlength="1500" rows="3" required></textarea>
+      <textarea id="tip" maxlength="1500" rows="3" enterkeyhint="next"></textarea>
       <div class="char-hint" id="tip-hint"></div>
 
       <label for="top2" data-i18n="top2">TOP 2 — Another positive observation?</label>
-      <textarea id="top2" maxlength="1500" rows="3" required></textarea>
+      <textarea id="top2" maxlength="1500" rows="3" enterkeyhint="done"></textarea>
       <div class="char-hint" id="top2-hint"></div>
 
       <p class="privacy-note" data-i18n="privacy">
@@ -74,6 +74,13 @@
       </p>
       <ul id="queue-list" class="queue-list"></ul>
     </section>
+
+    <dialog id="popup" class="popup" aria-labelledby="popup-text">
+      <form method="dialog">
+        <p id="popup-text"></p>
+        <div id="popup-actions" class="popup-actions"></div>
+      </form>
+    </dialog>
 
     <footer data-i18n="footer">
       Please do not include confidential or sensitive personal information.

@@ -33,7 +33,15 @@
       pending: "pending",
       synced: "synced",
       allSynced: "All synced",
-      required: "Please complete all fields before submitting.",
+      required: "Please choose a person and fill in at least one field.",
+      confirmEmpty: "Some fields are empty. Do you still want to submit?",
+      yes: "Yes",
+      no: "No",
+      ok: "OK",
+      popupSent: "Feedback sent",
+      popupSaved: "Feedback saved on this phone. It will be sent when you are online.",
+      speechFeedback: "Speech Feedback",
+      months: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
       tooLong: "Each answer must be at most 1,500 characters.",
       noPeople: "No active recipients are configured for this meeting yet.",
       meetingClosed: "Feedback collection for this meeting is closed.",
@@ -80,7 +88,15 @@
       pending: "wachtend",
       synced: "gesynchroniseerd",
       allSynced: "Alles gesynchroniseerd",
-      required: "Vul alle velden in voordat je verstuurt.",
+      required: "Kies een persoon en vul minstens één veld in.",
+      confirmEmpty: "Sommige velden zijn leeg. Wil je de feedback toch versturen?",
+      yes: "Ja",
+      no: "Nee",
+      ok: "OK",
+      popupSent: "Feedback verstuurd",
+      popupSaved: "Feedback opgeslagen op deze telefoon. Wordt verstuurd zodra je online bent.",
+      speechFeedback: "Speech-feedback",
+      months: ["jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"],
       tooLong: "Elk veld mag maximaal 1.500 tekens bevatten.",
       noPeople: "Er zijn nog geen actieve ontvangers ingesteld voor deze vergadering.",
       meetingClosed: "Het indienen van feedback voor deze vergadering is gesloten.",
@@ -217,6 +233,43 @@
     if (meetingHeaderState.mode === "loaded") el.textContent = meetingHeaderState.text;
     else if (meetingHeaderState.mode === "key") el.textContent = t(meetingHeaderState.text);
     else el.textContent = t("loadingMeeting");
+
+    // Older cached configs have no meetingDate; they keep the default title until refreshed online.
+    const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(meetingHeaderState.date || "");
+    const month = date && t("months")[Number(date[2]) - 1];
+    if (month) {
+      const title = date[3] + " " + month + " " + date[1] + " " + t("speechFeedback");
+      $("app-title").textContent = title;
+      document.title = title;
+    }
+  }
+
+  // Resolves with the value of the button pressed; Escape resolves with "".
+  function showPopup(textKey, tone, buttonKeys) {
+    const dialog = $("popup");
+    if (typeof dialog.showModal !== "function") {
+      if (buttonKeys.length > 1) return Promise.resolve(window.confirm(t(textKey)) ? buttonKeys[0] : "");
+      window.alert(t(textKey));
+      return Promise.resolve(buttonKeys[0]);
+    }
+    $("popup-text").textContent = t(textKey);
+    dialog.className = "popup" + (tone === "warning" ? " is-warning" : "");
+    dialog.setAttribute("role", tone === "warning" ? "alertdialog" : "dialog");
+    const actions = $("popup-actions");
+    actions.innerHTML = "";
+    buttonKeys.forEach(key => {
+      const btn = document.createElement("button");
+      btn.value = key;
+      btn.className = "secondary";
+      btn.textContent = t(key);
+      actions.appendChild(btn);
+    });
+    dialog.returnValue = "";
+    return new Promise(resolve => {
+      dialog.addEventListener("close", () => resolve(dialog.returnValue), { once: true });
+      dialog.showModal();
+      actions.firstChild.focus();
+    });
   }
 
   function setNotice(key) {
@@ -411,7 +464,7 @@
       const data = await fetchJson(url, { method: "GET" });
       if (!data.ok) {
         if (data.code === "MEETING_CLOSED") {
-          meetingHeaderState = { mode: "loaded", text: data.meetingLabel || activeMeetingId };
+          meetingHeaderState = { mode: "loaded", text: data.meetingLabel || activeMeetingId, date: data.meetingDate };
           renderMeetingHeader();
           setNotice("meetingClosed");
           setFormEnabled(false);
@@ -435,7 +488,7 @@
       loadedFromCache = true;
     }
 
-    meetingHeaderState = { mode: "loaded", text: meetingData.meetingLabel || activeMeetingId };
+    meetingHeaderState = { mode: "loaded", text: meetingData.meetingLabel || activeMeetingId, date: meetingData.meetingDate };
     renderMeetingHeader();
     setNotice(loadedFromCache ? "offlineCachedNotice" : "");
     populateRecipients(meetingData.recipients || []);
@@ -628,7 +681,16 @@
       try { localStorage.setItem("tm-language", lang); } catch (_err) {}
       applyLanguage();
     });
-    ["top1", "tip", "top2"].forEach(id => $(id).addEventListener("input", updateCharHints));
+    const textFields = ["top1", "tip", "top2"];
+    textFields.forEach((id, index) => {
+      $(id).addEventListener("input", updateCharHints);
+      // Enter moves to the next box (does nothing in the last one); Shift+Enter still adds a newline.
+      $(id).addEventListener("keydown", e => {
+        if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+        e.preventDefault();
+        if (index < textFields.length - 1) $(textFields[index + 1]).focus();
+      });
+    });
 
     $("feedback-form").addEventListener("submit", async e => {
       e.preventDefault();
@@ -639,13 +701,20 @@
       const tip = $("tip").value.trim();
       const top2 = $("top2").value.trim();
 
-      if (!recipient || !top1 || !tip || !top2) { setFormMessage("required", "error"); return; }
+      if (!recipient || (!top1 && !tip && !top2)) { setFormMessage("required", "error"); return; }
       if (top1.length > MAX_TEXT_LEN || tip.length > MAX_TEXT_LEN || top2.length > MAX_TEXT_LEN) {
         setFormMessage("tooLong", "error"); return;
+      }
+      if (!top1 || !tip || !top2) {
+        if (await showPopup("confirmEmpty", "warning", ["yes", "no"]) !== "yes") {
+          $(textFields.find(id => !$(id).value.trim())).focus();
+          return;
+        }
       }
 
       const btn = $("submit-button");
       btn.disabled = true;
+      let popupKey = "";
       try {
         const item = {
           submissionId: generateUuid(),
@@ -663,18 +732,20 @@
         $("feedback-form").reset();
         updateCharHints();
         setFormMessage("savedLocal", "ok");
+        popupKey = "popupSaved";
         await renderQueue();
 
         if (navigator.onLine) {
           const outcome = await syncPending();
-          if (outcome.rejected > 0) setFormMessage("syncRejected", "error");
-          else if (!outcome.offline && outcome.remaining === 0) setFormMessage("savedAndSynced", "ok");
+          if (outcome.rejected > 0) { setFormMessage("syncRejected", "error"); popupKey = ""; }
+          else if (!outcome.offline && outcome.remaining === 0) { setFormMessage("savedAndSynced", "ok"); popupKey = "popupSent"; }
         }
       } finally {
         if ($("meeting-banner").dataset.noticeKey !== "meetingClosed") {
           btn.disabled = false;
         }
       }
+      if (popupKey) await showPopup(popupKey, "ok", ["ok"]);
     });
 
     $("sync-button").addEventListener("click", async () => {
