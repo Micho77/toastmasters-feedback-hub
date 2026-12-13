@@ -200,6 +200,8 @@
       <div class="stack">
         <label for="set-pwa-url" data-t="pwaUrlLabel"></label>
         <input id="set-pwa-url" placeholder="https://your-club.github.io/toastmasters-feedback-hub/">
+        <label for="set-backend-url" data-t="backendUrlLabel"></label>
+        <input id="set-backend-url" placeholder="https://script.google.com/macros/s/…/exec">
         <label for="set-lang" data-t="emailLanguageLabel"></label>
         <select id="set-lang">
           <option value="bilingual" data-t="langBilingual"></option>
@@ -484,10 +486,7 @@
       inFlight++; callSeq++;
       return new Promise((resolve, reject) => {
         google.script.run
-          .withSuccessHandler(res => {
-            if (!res) reject(new Error(t("emptyResponse")));
-            else resolve(res);
-          })
+          .withSuccessHandler(res => res ? resolve(res) : reject(new Error(t("emptyResponse"))))
           .withFailureHandler(err => reject(new Error(err && err.message ? err.message : String(err))))
           [fnName](...args);
       }).finally(() => { inFlight--; });
@@ -500,9 +499,7 @@
     }
 
     function esc(s) {
-      return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({
-        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-      }[c]));
+      return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     }
 
     function deliveryText(r) {
@@ -529,6 +526,7 @@
       banner.style.display = dryRun || testEmail ? "block" : "none";
 
       $("set-pwa-url").value = s["PWA Base URL"] || "";
+      $("set-backend-url").value = s["Public Backend URL"] || "";
       $("set-lang").value = s["Email Language"] || "bilingual";
       $("set-committee").value = s["Committee Emails"] || "";
       $("set-test-email").value = testEmail;
@@ -584,14 +582,13 @@
 
       $("qr-card").style.display = "block";
       const baseUrl = (s["PWA Base URL"] || "").trim();
-      if (!baseUrl) {
-        $("qr-missing-url").style.display = "block";
-        $("qr-ready").style.display = "none";
-      } else {
-        $("qr-missing-url").style.display = "none";
-        $("qr-ready").style.display = "block";
+      $("qr-missing-url").style.display = baseUrl ? "none" : "block";
+      $("qr-ready").style.display = baseUrl ? "block" : "none";
+      if (baseUrl) {
         const sep = baseUrl.includes("?") ? "&" : "?";
-        currentQrUrl = baseUrl + sep + "meeting=" + encodeURIComponent(m.id) + "&key=" + encodeURIComponent(m.publicKey);
+        const apiId = ((s["Public Backend URL"] || "").trim().match(/\/macros\/s\/([A-Za-z0-9_-]{20,})\/exec$/) || [])[1];
+        currentQrUrl = baseUrl + sep + "meeting=" + encodeURIComponent(m.id) + "&key=" + encodeURIComponent(m.publicKey) +
+          (apiId ? "&api=" + apiId : "");
         $("qr-url").textContent = currentQrUrl;
         try {
           currentQrSvg = qrMatrixToSvg(encodeQrMatrix(currentQrUrl));
@@ -840,6 +837,7 @@
       try {
         render(await withBusy($("btn-save-settings"), () => runServer("saveSettingsAdmin", {
           "PWA Base URL": $("set-pwa-url").value.trim(),
+          "Public Backend URL": $("set-backend-url").value.trim(),
           "Email Language": $("set-lang").value,
           "Committee Emails": $("set-committee").value.trim(),
           "Test Email Override": $("set-test-email").value.trim(),
@@ -982,7 +980,7 @@
     function userBusy() {
       const a = document.activeElement, s = state.settings || {}, m = modeSettings();
       return (a && a.matches("textarea, input:not([type=checkbox]):not([type=radio]):not([type=button])")) || pickedMemberIds.size > 0 || !!editingMemberId ||
-        ["gs-name", "gs-email", "mb-name", "mb-email"].some(id => $(id).value.trim()) || $("set-dry-run").checked !== m.dryRun || [["set-pwa-url", s["PWA Base URL"]],
+        ["gs-name", "gs-email", "mb-name", "mb-email"].some(id => $(id).value.trim()) || $("set-dry-run").checked !== m.dryRun || [["set-pwa-url", s["PWA Base URL"]], ["set-backend-url", s["Public Backend URL"]],
         ["set-lang", s["Email Language"] || "bilingual"], ["set-committee", s["Committee Emails"]], ["set-test-email", m.testEmail], ["set-retention", s["Retention Days"] || "365"]].some(([id, v]) => $(id).value !== String(v || ""));
     }
     setInterval(async () => {

@@ -41,11 +41,27 @@ const HEADERS = {
 const DEFAULT_SETTINGS = [
   ["Active meeting ID", ""],
   ["PWA Base URL", ""],
+  ["Public Backend URL", ""],
   ["Email Language", "bilingual"],
   ["Committee Emails", ""],
   ["Test Email Override", ""],
   ["Dry Run", "FALSE"],
   ["Retention Days", "365"]
+];
+
+// The admin page puts this address's deployment id into QR links as &api=<id>.
+// Must change together with API_ID_RE in pwa/app.js, which accepts that id and rebuilds this address.
+const EXEC_URL_RE = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{20,}\/exec$/;
+
+// Plain-text help tab that setupHub rewrites each run; not in TAB, so hasRequiredTabs_ never needs it.
+const MOVE_TAB = "Move to another GitHub";
+const MOVE_STEPS = [
+  "How to run the member app from your own GitHub account",
+  "1. On GitHub, open the app's repository and click Fork. Untick \"Copy the main branch only\" so the gh-pages branch is copied too.",
+  "2. In your fork, open Settings > Pages. Under Source pick \"Deploy from a branch\", choose branch gh-pages and folder / (root), then Save. Wait a few minutes.",
+  "3. Copy the new app address shown there (https://<your-name>.github.io/<repo-name>/) into the Settings tab, key 'PWA Base URL' (or in Admin Panel > Settings).",
+  "4. Copy this sheet's public web app /exec address (Extensions > Apps Script > Deploy > Manage deployments, the one with access \"Anyone\") into 'Public Backend URL'.",
+  "5. Print new QR codes from the Admin Panel. Old QR codes keep pointing to the old app."
 ];
 
 const KIND_MAP = {
@@ -115,6 +131,11 @@ function setupHub() {
   if (missingDefaults.length) {
     appendPlainRows_(settings, missingDefaults);
   }
+
+  const move = ss.getSheetByName(MOVE_TAB) || ss.insertSheet(MOVE_TAB);
+  move.clear();
+  move.getRange(1, 1, MOVE_STEPS.length, 1).setNumberFormat("@").setValues(MOVE_STEPS.map(line => [line]));
+  move.getRange(1, 1).setFontWeight("bold");
 
   try {
     SpreadsheetApp.getUi().alert(
@@ -520,6 +541,7 @@ function saveSettingsAdmin(patch) {
   ensureTabsExist_();
   const allowed = [
     "PWA Base URL",
+    "Public Backend URL",
     "Email Language",
     "Committee Emails",
     "Test Email Override",
@@ -532,6 +554,12 @@ function saveSettingsAdmin(patch) {
     const u = String(patch["PWA Base URL"] == null ? "" : patch["PWA Base URL"]).trim();
     if (u && !/^https:\/\/[^\s]+$/i.test(u)) {
       throw new Error("PWA Base URL must start with https:// (or be left blank).");
+    }
+  }
+  if (patch && Object.prototype.hasOwnProperty.call(patch, "Public Backend URL")) {
+    const b = String(patch["Public Backend URL"] == null ? "" : patch["Public Backend URL"]).trim();
+    if (b && !EXEC_URL_RE.test(b)) {
+      throw new Error("Public Backend URL must be a https://script.google.com/macros/s/.../exec address (or be left blank).");
     }
   }
   if (patch && Object.prototype.hasOwnProperty.call(patch, "Test Email Override")) {

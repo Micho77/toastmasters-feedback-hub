@@ -50,6 +50,14 @@ De beheerpagina werkt ook op je telefoon, met dezelfde functies als de zijbalk, 
 4. **Verwijderen** haalt iemand alleen uit deze vergadering; al gegeven feedback blijft bewaard.
 5. Na de vergadering: **Inzamelen sluiten**, daarna **Voorbeeld** en **Versturen** per persoon, of **Alle onverzonden versturen** en **Mislukte opnieuw versturen**. De gele balk laat zien wanneer Proefrun of het test-e-mailadres aan staat.
 
+## Move to another GitHub account
+The member app needs no code edits to run from another GitHub account. **Feedback Hub → Setup / Verify Tabs** writes the same steps into the Sheet tab `Move to another GitHub`:
+1. On GitHub, open the app's repository and click **Fork**. Untick *Copy the main branch only* so the `gh-pages` branch is copied too.
+2. In your fork, open **Settings → Pages**, pick *Deploy from a branch*, branch `gh-pages`, folder `/ (root)`, and save.
+3. Copy the new app address (`https://<your-name>.github.io/<repo-name>/`) into `Settings` → `PWA Base URL`.
+4. Put this Sheet's public web app `/exec` address (the deployment with access *Anyone*) into `Settings` → `Public Backend URL`.
+5. Print new QR codes. Each QR link then carries `&api=<deployment id>` (the id part of that `/exec` address; the app rebuilds the address from it), and the app sends that meeting's feedback (also offline-queued feedback) there. Links without `api` keep using `pwa/config.js`.
+
 ## Privacy, Retention & Quotas
 - The form collects no submitter login, name, email address, or phone number, and requests are sent without browser cookies (`credentials: "omit"`).
 - Standard web hosting (GitHub/Cloudflare Pages) and Google infrastructure logs may briefly process network metadata, and writing style or specific comments can indirectly identify an author.
