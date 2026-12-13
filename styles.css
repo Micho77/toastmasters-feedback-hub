@@ -37,7 +37,7 @@ label { display: block; font-weight: 650; font-size: 14px; margin: 16px 0 6px; }
 .dot.online { background: #15945a; }
 .queue-count { margin-left: auto; font-weight: 700; white-space: nowrap; }
 .primary, .secondary { border: 0; border-radius: 10px; padding: 13px 16px; font-weight: 700; cursor: pointer; }
-.primary { width: 100%; margin-top: 14px; background: #183153; color: #fff; }
+.primary { width: 100%; margin-top: 14px; background: #dcfce7; color: #166534; }
 .secondary { background: #e8eef6; color: #183153; padding: 8px 12px; font-size: 13px; }
 .mini-btn {
   border: 0; border-radius: 7px; padding: 4px 8px; font-size: 12px; font-weight: 650;
@@ -51,6 +51,15 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .form-message { font-size: 13px; min-height: 20px; margin: 10px 0 0; font-weight: 600; color: #183153; }
 .form-message.is-error { color: #b91c1c; }
 .form-message.is-ok { color: #15803d; }
+.popup {
+  max-width: min(420px, calc(100% - 32px)); border: 1px solid #86efac; border-radius: 14px;
+  padding: 18px; background: #f0fdf4; color: #166534; font-weight: 650;
+}
+.popup.is-warning { background: #fff7ed; border-color: #fdba74; color: #9a3412; }
+.popup::backdrop { background: rgba(23, 35, 52, 0.45); }
+.popup p { margin: 0 0 14px; }
+.popup-actions { display: flex; gap: 10px; justify-content: flex-end; }
+.popup-actions button { min-width: 72px; }
 .char-hint { font-size: 11px; color: #64748b; text-align: right; min-height: 14px; margin-top: 2px; }
 .queue-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .queue-list { list-style: none; padding: 0; margin: 10px 0 0; font-size: 13px; }
