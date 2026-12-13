@@ -690,12 +690,35 @@
     });
     const textFields = ["top1", "tip", "top2"];
     textFields.forEach((id, index) => {
-      $(id).addEventListener("input", updateCharHints);
-      // Enter moves to the next box (does nothing in the last one); Shift+Enter still adds a newline.
-      $(id).addEventListener("keydown", e => {
-        if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
-        e.preventDefault();
+      const jumpToNext = () => {
         if (index < textFields.length - 1) $(textFields[index + 1]).focus();
+      };
+      $(id).addEventListener("input", e => {
+        // Fallback for keyboards whose beforeinput cannot be cancelled: strip the newline they inserted.
+        const field = e.target;
+        if (field.value.includes("\n")) {
+          // A pasted or dropped multi-line text keeps its words: newlines become spaces and focus stays put.
+          const pasted = e.inputType === "insertFromPaste" || e.inputType === "insertFromDrop";
+          const caret = field.selectionStart;
+          const removedBeforeCaret = (field.value.slice(0, caret).match(/\n/g) || []).length;
+          field.value = field.value.replace(/\r?\n/g, pasted ? " " : "");
+          const newCaret = pasted ? caret : caret - removedBeforeCaret;
+          field.setSelectionRange(newCaret, newCaret);
+          if (!pasted) jumpToNext();
+        }
+        updateCharHints();
+      });
+      // Enter moves to the next box (does nothing in the last one); newlines are never kept, Shift+Enter included.
+      $(id).addEventListener("keydown", e => {
+        if (e.key !== "Enter" || e.isComposing) return;
+        e.preventDefault();
+        jumpToNext();
+      });
+      // Android keyboards (Gboard) send Enter as key "Unidentified" or during composition, so keydown misses it.
+      $(id).addEventListener("beforeinput", e => {
+        if (e.inputType !== "insertLineBreak" && e.inputType !== "insertParagraph") return;
+        e.preventDefault();
+        jumpToNext();
       });
     });
 
