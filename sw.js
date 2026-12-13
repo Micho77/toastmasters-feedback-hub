@@ -1,4 +1,4 @@
-const CACHE_NAME = "tm-feedback-hub-v5";
+const CACHE_NAME = "tm-feedback-hub-v6";
 const NAV_TIMEOUT_MS = 3000;
 const SHELL_ASSETS = [
   "./",
