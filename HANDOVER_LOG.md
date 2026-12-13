@@ -31,3 +31,6 @@
 
 ## 2026-12-13 deploy (card 4E37Of35, main 3ee9b77)
 - Admin page auto-refresh every 30 s. Public deployment @7, admin @8. No PWA change. No live check (owner rule).
+
+## 2026-12-13 deploy (cards OidupAjC, PWEGpXoV, XgynQymX, UEDfM5kg, main b2444c4)
+- Backend first: public @9, admin @10; then PWA gh-pages da29ccc (cache v5). No live check (owner rule).
